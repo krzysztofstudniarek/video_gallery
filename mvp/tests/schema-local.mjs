@@ -126,9 +126,17 @@ export async function checkProductionSchema({ clients, admin, anon, users, url, 
   };
   const unconfirmed = await clients[0].rpc("request_upload", publicRequest);
   assert(unconfirmed.error?.code === "23514", "unconfirmed Public rejected");
-  await checked(
-    clients[0].rpc("request_upload", { ...publicRequest, p_confirm_public: true }),
-    "explicit Public confirmation accepted",
+  assert(
+    (await clients[0].rpc("request_upload", { ...publicRequest, p_confirm_public: true })).error
+      ?.code === "23514",
+    "Public rejected even with confirmation",
+  );
+  assert(
+    (await clients[0].rpc("request_upload", {
+      ...publicRequest,
+      p_requested_visibility: "private",
+    })).error?.code === "23514",
+    "Private upload rejected",
   );
   const now = new Date().toISOString();
   await checked(

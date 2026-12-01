@@ -2,11 +2,17 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { checkProductionSchema } from "./schema-local.mjs";
+import { checkStudio } from "./studio-local.mjs";
 import { checkUploads } from "./uploads-local.mjs";
 import { checkAuth } from "./auth-local.mjs";
 import { createClient } from "@supabase/supabase-js";
 const config = JSON.parse(
-  execFileSync("node_modules/.bin/supabase", ["status", "-o", "json"], {
+  execFileSync("node_modules/.bin/supabase", [
+    "status",
+    "-o",
+    "json",
+    ...(process.env.SUPABASE_WORKDIR ? ["--workdir", process.env.SUPABASE_WORKDIR] : []),
+  ], {
     stdio: ["ignore", "pipe", "pipe"],
   }),
 );
@@ -105,6 +111,7 @@ try {
   await checkProductionSchema({ clients, admin, anon, users, url, anonKey: config.ANON_KEY });
   await checkAuth({ config, admin });
   await checkUploads({ config, admin });
+  await checkStudio({ config, admin });
   console.log(
     JSON.stringify({
       local_integration: "passed",
@@ -112,6 +119,7 @@ try {
       production_schema: "passed",
       auth_lifecycle: "passed",
       upload_lifecycle: "passed",
+      persistent_albums: "passed",
       first_request_ms: timings[0],
       warm_samples_ms: timings.slice(1),
     }),

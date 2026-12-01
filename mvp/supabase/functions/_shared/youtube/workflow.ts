@@ -1,3 +1,4 @@
+import { isUuid } from "../upload-policy.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.118.0";
 import { revokePending } from "../account-handler.ts";
 import { consentConfig, type Env, requireConsent } from "./config.ts";
@@ -56,12 +57,12 @@ export async function workflowAction(
     }
     return keys[id] as string;
   };
-  const google = new GoogleClient(config, send);
   const digest = async (state: string) => {
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state));
     return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
   };
   if (input.action === "connect") {
+    if (!isUuid(input.albumId)) throw new ActionError("album_required", 400);
     if (!active || !/^[A-Za-z0-9_-]{1,100}$/.test(active)) {
       throw new ActionError("youtube_not_configured", 503);
     }
@@ -77,6 +78,7 @@ export async function workflowAction(
       p_cipher: cipher,
       p_key_id: active,
       p_workflow: workflow,
+      p_album: input.albumId,
     });
     return {
       authorization_url: authorizeUrl(
@@ -97,23 +99,41 @@ export async function workflowAction(
   if (!attempt) throw new ActionError("consent_expired_or_used", 400);
   const kind = (purpose: string) => `workflow:${attempt.workflow_id}:${purpose}:${attempt.key_id}`;
   const key = getKey(attempt.key_id);
-  const tokens = await google.exchange(
+  const callbackGoogle = new GoogleClient(config, async (url, init) => {
+    if (!await rpc("pending_youtube_workflow", { p_workflow: attempt.workflow_id })) {
+      throw new ActionError("consent_expired_or_used", 409);
+    }
+    return send(url, init);
+  });
+  const tokens = await callbackGoogle.exchange(
     input.code,
     await unseal(key, owner, kind("verifier"), attempt.verifier_cipher),
   );
-  if (
-    !scopes.every((scope) => String(tokens.scope ?? "").split(" ").includes(scope)) ||
-    !tokens.refresh_token
-  ) {
-    throw new ActionError("consent_missing_permissions", 409);
+  try {
+    if (
+      !scopes.every((scope) => String(tokens.scope ?? "").split(" ").includes(scope)) ||
+      !tokens.refresh_token
+    ) {
+      throw new ActionError("consent_missing_permissions", 409);
+    }
+    const channel = await callbackGoogle.channel(tokens.access_token);
+    await rpc("save_youtube_workflow", {
+      p_workflow: attempt.workflow_id,
+      p_cipher: await seal(key, owner, kind("refresh"), tokens.refresh_token),
+      p_key_id: attempt.key_id,
+      p_channel: channel.id,
+      p_title: channel.title,
+    });
+    return { connected: true, channel };
+  } catch (error) {
+    if (tokens.refresh_token) {
+      await rpc("studio_queue_orphan_token", {
+        p_id: attempt.workflow_id,
+        p_key_id: attempt.key_id,
+        p_cipher: await seal(key, owner, kind("refresh"), tokens.refresh_token),
+      });
+      await revokePending(admin, env, send, owner);
+    }
+    throw error;
   }
-  const channel = await google.channel(tokens.access_token);
-  await rpc("save_youtube_workflow", {
-    p_workflow: attempt.workflow_id,
-    p_cipher: await seal(key, owner, kind("refresh"), tokens.refresh_token),
-    p_key_id: attempt.key_id,
-    p_channel: channel.id,
-    p_title: channel.title,
-  });
-  return { connected: true, channel };
 }

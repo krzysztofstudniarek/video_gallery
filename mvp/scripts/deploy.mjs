@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { configureMaintenance } from "./configure-maintenance.mjs";
 import { databaseTarget } from "./database-target.mjs";
 
 const required = [
@@ -6,6 +7,7 @@ const required = [
   "SUPABASE_ACCESS_TOKEN",
   "SUPABASE_DB_PASSWORD",
   "FRONTEND_ORIGIN",
+  "SUPABASE_SERVICE_ROLE_KEY",
 ];
 for (const name of required) if (!process.env[name]) throw new Error(`Missing ${name}`);
 const ref = process.env.SUPABASE_PROJECT_REF;
@@ -36,7 +38,10 @@ for (
     "account",
     "channel-library",
     "uploads",
+    "studio",
   ]
 ) {
   run(["functions", "deploy", name, "--project-ref", ref, "--use-api"]);
 }
+
+await configureMaintenance();

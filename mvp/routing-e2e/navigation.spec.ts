@@ -368,6 +368,8 @@ test("Account connects workflow consent and returns to Account without storing p
     });
   });
   await page.getByRole("link", { name: "Account", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Connect YouTube", exact: true })).toBeDisabled();
+  await page.getByLabel("Album", { exact: true }).selectOption(owner);
   await expect(page.getByRole("button", { name: "Connect YouTube", exact: true })).toBeEnabled();
   await page.route(
     "https://accounts.google.com/**",
@@ -405,6 +407,8 @@ test("Account reports local disconnect separately from pending Google revocation
     "Disconnected locally. Google access revocation is pending",
   );
   await expect(page.locator("body")).not.toContainText("Workflow destination");
+  await expect(page.getByRole("button", { name: "Connect YouTube", exact: true })).toBeDisabled();
+  await page.getByLabel("Album", { exact: true }).selectOption(owner);
   await expect(page.getByRole("button", { name: "Connect YouTube", exact: true })).toBeEnabled();
 });
 
@@ -420,7 +424,7 @@ async function uploadBackend(page: Page) {
       },
     }));
 }
-test("upload Public warning is modal, preserves prior visibility on Cancel/Escape and never initiates uploads", async ({ page }) => {
+test("uploads expose only Unlisted information and navigation cannot initiate provider work", async ({ page }) => {
   await signedIn(page);
   await uploadBackend(page);
   const actions: string[] = [];
@@ -430,32 +434,14 @@ test("upload Public warning is modal, preserves prior visibility on Cancel/Escap
     }
   });
   await page.getByRole("link", { name: "Upload a video to YouTube" }).click();
-  const selector = page.getByLabel("YouTube visibility");
-  await expect(selector).toHaveValue("unlisted");
-  await selector.selectOption("private");
-  await selector.selectOption("public");
-  const modal = page.getByRole("dialog", { name: "Use Public visibility?" });
-  await expect(modal).toBeVisible();
-  await expect(modal).toContainText(
-    "Public videos can be found and watched by anyone on YouTube and may appear in search results or on your channel.",
-  );
-  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(modal).not.toBeVisible();
-  await expect(selector).toHaveValue("private");
-  await expect(selector).toBeFocused();
-  await selector.selectOption("public");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(selector).toHaveValue("private");
-  await selector.selectOption("public");
-  await page.getByRole("button", { name: "Use Public", exact: true }).click();
-  await expect(selector).toHaveValue("public");
-  expect(actions).toEqual([]);
+  await expect(
+    page.getByText(
+      "Uploaded as Unlisted. Anyone with the link or printed code can watch and share.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByLabel("YouTube visibility")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Use Public visibility?" })).toHaveCount(0);
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Stay here" })).toBeVisible();
-  await page.getByRole("button", { name: "Leave screen", exact: true }).click();
-  await page.getByRole("link", { name: "Upload a video to YouTube" }).click();
-  await expect(selector).toHaveValue("unlisted");
   expect(actions).toEqual([]);
 });
 
@@ -474,7 +460,7 @@ test("upload bookmarks and restored navigation only read owner state, never init
         workflowId: owner,
         state: "transferring",
         expiresAt: new Date(Date.now() + 86400000).toISOString(),
-        requestedVisibility: "public",
+        requestedVisibility: "unlisted",
         effectiveVisibility: null,
         pollCount: 0,
         qrEligible: false,
@@ -565,8 +551,8 @@ test("preparing a synthetic video saves metadata once and opens its app bookmark
       expect(body.title).toBe("Authored title");
       expect(body.description).toBe("Authored description");
       expect(body.caption).toBe("Independent caption");
-      expect(body.visibility).toBe("public");
-      expect(body.confirmPublic).toBe(true);
+      expect(body.visibility).toBe("unlisted");
+      expect(body.confirmPublic).toBe(false);
     }
     return route.fulfill({
       contentType: "application/json",
@@ -576,7 +562,7 @@ test("preparing a synthetic video saves metadata once and opens its app bookmark
         workflowId: owner,
         state: "queued",
         expiresAt: new Date(Date.now() + 86400000).toISOString(),
-        requestedVisibility: "public",
+        requestedVisibility: "unlisted",
         effectiveVisibility: null,
         pollCount: 0,
         qrEligible: false,
@@ -588,8 +574,6 @@ test("preparing a synthetic video saves metadata once and opens its app bookmark
   await page.getByLabel("YouTube title").fill("Authored title");
   await page.getByLabel("YouTube description").fill("Authored description");
   await page.getByLabel("Album caption").fill("Independent caption");
-  await page.getByLabel("YouTube visibility").selectOption("public");
-  await page.getByRole("button", { name: "Use Public", exact: true }).click();
   await page.getByLabel("Is this video made for children?").selectOption("false");
   await page.getByLabel("MP4 video", { exact: true }).setInputFiles(
     "routing-e2e/fixtures/synthetic.mp4",

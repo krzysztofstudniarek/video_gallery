@@ -25,7 +25,12 @@ function video(
 ) {
   return {
     id,
-    snippet: { channelId: channel, title: "Synthetic existing video" },
+    snippet: {
+      channelId: channel,
+      title: "Synthetic existing video",
+      thumbnails: { default: { url: `https://i.ytimg.com/vi/${id}/default.jpg` } },
+    },
+    contentDetails: { duration: "PT2M3S" },
     status: { privacyStatus: visibility, uploadStatus: processed ? "processed" : "uploaded" },
     processingDetails: { processingStatus: processed ? "succeeded" : "processing" },
   };
@@ -82,7 +87,7 @@ async function fixture(options: Options = {}) {
           : [],
       );
     }
-    if (url.pathname.endsWith("/finish_upload_workflow")) {
+    if (url.pathname.endsWith("/reject_upload_authorization")) {
       assert(body.p_owner === owner && body.p_workflow === workflow);
       live = false;
       return Response.json(true);
@@ -181,9 +186,16 @@ Deno.test("discovery traverses the owned uploads playlist and filters actual vid
     return Response.json({ items: [...rows].reverse() });
   });
   const page = await library.page("cursor");
-  assert(calls.length === 3 && page.items.length === 2 && page.nextPageToken === "next");
+  assert(calls.length === 3 && page.items.length === 3 && page.nextPageToken === "next");
   assert(page.items[0].id === "synthetic01" && page.items[0].processed);
-  assert(page.items[1].id === "synthetic04" && !page.items[1].processed);
+  assert(
+    page.items[0].thumbnailUrl === "https://i.ytimg.com/vi/synthetic01/default.jpg" &&
+      page.items[0].durationSeconds === 123,
+  );
+  assert(
+    page.items[1].id === "synthetic03" && page.items[1].visibility === "public" &&
+      page.items[2].id === "synthetic04" && !page.items[2].processed,
+  );
   assert(
     !JSON.stringify(page).includes("private") && !JSON.stringify(page).includes("other-channel"),
   );
@@ -311,7 +323,6 @@ Deno.test("channel downloads reject changed privacy, processing, owner/workflow 
   for (
     const options of [
       { visibility: "private" },
-      { visibility: "public" },
       { processed: false },
       { videoChannel: "other-channel" },
       { cleanupDuringVerify: true },
@@ -368,5 +379,5 @@ Deno.test("library bounds request sizes and rejects forged IDs/cursors before pr
   const f = await fixture({ refreshFails: true });
   const response = await f.handler(f.request({ action: "list" }));
   assert(response.status === 409 && !(await response.text()).includes("provider-payload"));
-  assert(f.calls.some((call) => call.url.pathname.endsWith("/finish_upload_workflow")));
+  assert(f.calls.some((call) => call.url.pathname.endsWith("/reject_upload_authorization")));
 });

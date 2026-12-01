@@ -4,9 +4,9 @@ This is the active Supabase-native workspace, built on the validated issue #1 co
 and issue #2 tooling. Issue #3 adds the [production schema/security contract](DATABASE.md), SQL/RLS
 tests and direct Data API bypass checks. Issue #5 adds the [minimal video list and QR selection](VIDEOS.md).
 Uploads connect in #15 and QR downloads in #7. Historical probe tools are available at `/tools` (`?tools=1` remains a legacy shortcut).
-The list includes existing Unlisted channel videos through the workflow-scoped channel-library API;
-#14 still supplies the production channel-connection UI. The [future album flow](../docs/FUTURE.md)
-is future work.
+The compatibility list includes existing Public/Unlisted channel videos through the temporary
+channel-library API. [Persistent album backend #48](ALBUM-STUDIO.md) adds saved assignments, continuing
+consent and repeatable exports; #49 delivers the production studio UI.
 Earlier `backend/` Python Workers files and the 2017 app remain reference only. Python, FastAPI and
 Workers are not dependencies of the new MVP or its CI.
 
@@ -22,8 +22,8 @@ evidence, calculations, proposed operating defaults and remaining lifecycle/host
 Client size/duration metadata is untrusted; direct uploads require trusted provider verification
 before app acceptance/QR readiness. [ADR 002](../docs/ADR-002-direct-youtube-qr.md) supersedes the separate 24/48-hour sharing freshness
 proposal: codes point directly to YouTube, finished files are downloaded for reprinting, and temporary
-provider data is removed at workflow end or within seven days of workflow creation. No ongoing
-metadata refresh or permanent provider/QR archive. The spending envelope remains open. No live configuration is changed by adding this contract.
+provider data is removed at workflow end or within seven days of workflow creation. Saved associations use separate explicit continuing consent and scheduled refresh/expiry under
+[ADR 003](../docs/ADR-003-persistent-albums.md); no permanent rendered QR archive. The spending envelope remains open. No live configuration is changed by adding this contract.
 
 The [deployment guide](DEPLOYMENT.md) records the Vercel frontend temporarily at
 `https://video-gallery-flax.vercel.app/` (intended custom domain: `https://momentsreply.com/`)
@@ -358,3 +358,20 @@ for configuration, disconnect/expiry behavior, the #15 visibility contract and r
 See [upload coordination, routed UI and remaining release gates](UPLOADS.md) for issue #15.
 A completed upload is distinct from QR eligibility; live browser/project verification and the
 #7/#8 download validation and trusted verifier operation remain required.
+
+## Persistent album backend (#48)
+
+[API, lifecycle, compatibility and operations contract](ALBUM-STUDIO.md) is the handoff to #49.
+The additive migration preserves authored data and does not convert old temporary grants into
+continuing consent. New uploads reject Public/Private; assignment accepts verified existing Public/
+Unlisted. Saved attachments survive export and temporary cleanup. Export acknowledgements bind a
+current revision; edits invalidate the current exported status.
+
+The deployment workflow reuses the existing shared project and requires its existing service-role
+key as `SUPABASE_SERVICE_ROLE_KEY` to configure scheduled HTTP maintenance. It does not provision a
+project/key or run on push. See the contract for expiry/refresh, deletion/revocation retry schedules,
+monitoring, key rotation and fail-closed restoration. Hosted activation remains #10/#12.
+
+Disposable validation can use a separate stack with `SUPABASE_WORKDIR=/absolute/path` for
+`test:local`, `types:db` and `types:db:check`; pass `-- --workdir /absolute/path` to `test:db`.
+Never point reset/local tests at a shared/hosted database. Record exact validation in the PR.

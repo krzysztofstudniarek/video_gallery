@@ -1,3 +1,4 @@
+import { terminalProviderAuthorization } from "./provider-authorization.ts";
 import { ActionError } from "./youtube/errors.ts";
 import { sessionUrl } from "./youtube/google.ts";
 import type { ProviderVideo } from "./upload-policy.ts";
@@ -18,7 +19,7 @@ export async function providerJson(send: typeof fetch, url: string, init: Reques
     ) {
       throw new ActionError("youtube_quota_exceeded", 429);
     }
-    if (response.status === 401 || body.error === "invalid_grant") {
+    if (terminalProviderAuthorization(response.status, body) || body.error === "invalid_grant") {
       throw new ActionError("reconnect_youtube", 409);
     }
     throw new ActionError("youtube_temporarily_unavailable", 502);
@@ -52,6 +53,9 @@ export async function startProviderUpload(
     if (response.status === 401) throw new ActionError("reconnect_youtube", 409);
     // The claim remains consumed even if the provider's failure is unambiguous.
     const result = await response.json().catch(() => ({}));
+    if (terminalProviderAuthorization(response.status, result)) {
+      throw new ActionError("reconnect_youtube", 409);
+    }
     const reason = result.error?.errors?.[0]?.reason;
     throw new ActionError(
       ["quotaExceeded", "dailyLimitExceeded", "uploadLimitExceeded"].includes(reason)

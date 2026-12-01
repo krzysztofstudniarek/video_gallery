@@ -61,9 +61,9 @@ select lives_ok($$select public.request_upload('30000000-0000-4000-8000-00000000
 select is((select count(*)::int from public.upload_jobs),1,'no duplicate job');
 select is((select requested_visibility from public.upload_jobs),'unlisted','Unlisted default');
 select throws_ok($$select public.request_upload('30000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000021','40000000-0000-4000-8000-000000000021','Changed')$$,'23505',null,'changed retry rejected');
-select lives_ok($$select public.request_upload('30000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000021','50000000-0000-4000-8000-000000000021','Synthetic','public',true)$$,'confirmed Public request');
-select lives_ok($$select public.request_upload('30000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000021','60000000-0000-4000-8000-000000000021','Synthetic','private')$$,'Private supported');
-select ok((select public_confirmed_at is not null from public.upload_jobs where requested_visibility='public'),'confirmation timestamp server-recorded');
+select throws_ok($$select public.request_upload('30000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000021','50000000-0000-4000-8000-000000000021','Synthetic','public',true)$$,'23514',null,'Public rejected even with confirmation');
+select throws_ok($$select public.request_upload('30000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000021','60000000-0000-4000-8000-000000000021','Synthetic','private')$$,'23514',null,'Private rejected');
+select is((select count(*)::int from public.upload_jobs where requested_visibility<>'unlisted'),0,'no forbidden upload created');
 select throws_ok($$update public.upload_jobs set effective_visibility='unlisted',processing_status='succeeded',verified_at=now()$$,'42501',null,'owner cannot forge verification');
 select throws_ok($$update public.upload_jobs set state='uploaded'$$,'42501',null,'owner cannot forge transfer status');
 select throws_ok($$update public.upload_jobs set public_confirmed_at=now()$$,'42501',null,'owner cannot forge confirmation timestamp');
@@ -87,23 +87,23 @@ update public.upload_jobs set state='uploaded',provider_video_id='synthetic01',e
  verified_size_bytes=1024,verified_duration_seconds=1;
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000021';
-select is((select count(*)::int from public.qr_ready_uploads),2,'verified Public/Unlisted eligible; Private excluded');
+select is((select count(*)::int from public.qr_ready_uploads),1,'verified Unlisted upload eligible');
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000022';
 select is((select count(*)::int from public.qr_ready_uploads),0,'view respects caller RLS');
 reset role;
 update public.upload_jobs set effective_visibility='private' where requested_visibility='unlisted';
-select is((select count(*)::int from public.qr_ready_uploads),1,'visibility mismatch ineligible');
+select is((select count(*)::int from public.qr_ready_uploads),0,'visibility mismatch ineligible');
 update public.upload_jobs set channel_verified=false;
 select is((select count(*)::int from public.qr_ready_uploads),0,'wrong channel ineligible');
 update public.upload_jobs set channel_verified=true,processing_status='processing';
 select is((select count(*)::int from public.qr_ready_uploads),0,'processing ineligible');
 update public.upload_jobs set processing_status='succeeded',anonymous_playback_verified_at=null;
-select is((select count(*)::int from public.qr_ready_uploads),1,'confirmed Public remains eligible without playback evidence');
+select is((select count(*)::int from public.qr_ready_uploads),0,'mismatched privacy remains ineligible without playback evidence');
 update public.upload_jobs set anonymous_playback_verified_at=now(),verified_size_bytes=1073741825;
 select is((select count(*)::int from public.qr_ready_uploads),0,'oversized media ineligible');
 update public.upload_jobs set verified_size_bytes=1024,verified_duration_seconds=601;
 select is((select count(*)::int from public.qr_ready_uploads),0,'overlong media ineligible');
-select throws_ok($$update public.upload_jobs set requested_visibility='unlisted',public_confirmed_at=null where requested_visibility='public'$$,'23514',null,'worker cannot reuse request/confirmation');
+select throws_ok($$update public.upload_jobs set requested_visibility='private' where requested_visibility='unlisted'$$,'23514',null,'worker cannot reuse request/confirmation');
 select throws_ok($$update public.upload_workflows set expires_at=expires_at+interval '1 second'$$,'23514',null,'worker cannot extend workflow');
 
 -- OAuth is atomic, owner-bound, one use, and has a fixed ten-minute maximum.
@@ -142,7 +142,7 @@ select public.purge_expired_upload_data();
 select is((select count(*)::int from public.upload_jobs),0,'sweep purges jobs');
 select is((select count(*)::int from videoalbum_private.workflow_credentials),1,'sweep purges expired credentials, keeps B');
 select is((select count(*)::int from public.videos),2,'provider cleanup preserves captions');
-select is((select count(*)::int from videoalbum_private.upload_idempotency),3,'provider-free idempotency survives cleanup');
+select is((select count(*)::int from videoalbum_private.upload_idempotency),1,'provider-free idempotency survives cleanup');
 select throws_ok($$insert into public.upload_workflows(id,owner_id,album_id) values ('30000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000021','10000000-0000-4000-8000-000000000021')$$,'23514',null,'deleted workflow cannot resurrect');
 insert into public.upload_workflows(id,owner_id,album_id) values
  ('30000000-0000-4000-8000-000000000023','00000000-0000-4000-8000-000000000021','10000000-0000-4000-8000-000000000021');

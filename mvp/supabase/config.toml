@@ -54,3 +54,7 @@ verify_jwt = false
 # Production upload metadata only; media transfers directly from the browser to YouTube.
 [functions.uploads]
 verify_jwt = false
+
+# Saved album backend; Auth/session verification is enforced inside the handler.
+[functions.studio]
+verify_jwt = false

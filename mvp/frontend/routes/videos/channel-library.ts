@@ -13,7 +13,7 @@ export type ChannelPage = {
   connected: boolean;
   workflowId?: string;
   expiresAt?: string;
-  items: { id: string; title: string; processed: boolean }[];
+  items: { id: string; title: string; processed: boolean; visibility?: "public" | "unlisted" }[];
   nextPageToken: string | null;
 };
 
@@ -56,9 +56,9 @@ export function channelItems(page: ChannelPage): VideoItem[] {
   return page.items.map((video) => ({
     id: `channel:${workflowId}:${video.id}`,
     caption: video.title,
-    albumTitle: "Existing Unlisted video on YouTube",
+    albumTitle: `Existing ${video.visibility ?? "unlisted"} video on YouTube`,
     status: video.processed
-      ? "Unlisted — ready to verify for QR download"
+      ? `${video.visibility ?? "unlisted"} — ready to verify for QR download`
       : "Processing — QR unavailable",
     expiresAt: Date.parse(page.expiresAt!),
     source: "channel",

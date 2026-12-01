@@ -6,7 +6,7 @@ import { client } from "../../auth/client";
 import { onProviderStop } from "../../auth/provider-stop";
 import { directUpload, xhrTransport } from "../tools/direct-upload";
 import { fileDuration, fileFingerprint, uploadCall, type UploadStatus } from "./upload-client";
-import { type Visibility, VisibilitySelector } from "./VisibilitySelector";
+import { VisibilitySelector } from "./VisibilitySelector";
 
 type Connection = {
   connected: boolean;
@@ -24,7 +24,7 @@ function Uploads({ owner }: { owner: string }) {
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState(""),
     [caption, setCaption] = useState("");
-  const [visibility, setVisibility] = useState<Visibility>("unlisted");
+  const visibility = "unlisted";
   const [kids, setKids] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false),
     [bytes, setBytes] = useState(0),
@@ -85,10 +85,8 @@ function Uploads({ owner }: { owner: string }) {
     // Navigation only reads state; it cannot dispatch or resume transfers.
     if (!jobId) {
       pending.current = null;
-      setVisibility("unlisted");
       return;
     }
-    setVisibility("unlisted");
     if (!uuid.test(jobId)) {
       setMessage("This upload bookmark is invalid.");
       return;
@@ -196,7 +194,7 @@ function Uploads({ owner }: { owner: string }) {
             description,
             caption,
             visibility,
-            confirmPublic: visibility === "public",
+            confirmPublic: false,
             size: file.size,
             sha256: hash,
             madeForKids: kids,
@@ -204,7 +202,6 @@ function Uploads({ owner }: { owner: string }) {
         };
       }
       const result = await uploadCall(pending.current.body, controller.signal);
-      setVisibility("unlisted");
       fileHandoff.current = result.jobId;
       setPreparedJob(result.jobId);
     } catch (error) {
@@ -306,7 +303,7 @@ function Uploads({ owner }: { owner: string }) {
       <NavigationGuard
         when={!preparedJob && status?.state !== "completed" && !cancelled &&
           (busy || !!file || !!pending.current || !!title || !!description || !!caption ||
-            kids !== null || visibility !== "unlisted")}
+            kids !== null)}
         message="Leaving pauses this upload and clears unsaved inputs. Return to this job and choose the original file to resume. Any uploaded video remains in YouTube."
       />
       <p>
@@ -357,7 +354,7 @@ function Uploads({ owner }: { owner: string }) {
               onChange={(e) => setCaption(e.target.value)}
             />
           </label>
-          <VisibilitySelector value={visibility} disabled={!editable} onChange={setVisibility} />
+          <VisibilitySelector />
           <label>
             Is this video made for children?{" "}
             <select

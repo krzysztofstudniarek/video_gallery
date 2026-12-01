@@ -1,19 +1,24 @@
 # Minimal video management
 
 Issue #5 uses the schema and RLS from #3 and the verified account view from #4. The owner narrowed
-the screen to a video list and QR selection. Album CRUD, caption editing and reordering are not
-additional screens or controls. The existing owner-only schema retains those app-authored fields and
+the screen to a video list and QR selection. This compatibility screen does not implement studio album CRUD, caption editing or reordering;
+those production controls are #49. The existing owner-only schema retains those app-authored fields and
 supports their use by the upload/print flows.
 
 The `/videos` screen shows `Your videos`, the upload entry point, and selection checkboxes. Uploaded
-videos retain their workflow print/download links. Selecting existing Unlisted channel videos opens
+videos retain their workflow print/download links. Selecting existing Public/Unlisted channel videos opens
 an in-memory print area on this same screen, using the shared QR styles and file renderers. No
-additional route or persisted selection is introduced. The same list also supports existing Unlisted
+additional route or persisted selection is introduced. The same list also supports existing Public/Unlisted
 videos from a connected YouTube channel. Discovery and destination verification use the
 `channel-library` Edge Function and the existing Account channel-connection flow and workflow
 credentials. There is no pasted-link import, fake upload action, public album page or stored QR
-archive. The owner's [future album flow](../docs/FUTURE.md) is recorded separately and does not add
-album controls now.
+archive. The accepted [saved-album flow](../docs/ADR-003-persistent-albums.md) now has the
+[backend contract](ALBUM-STUDIO.md); #49 replaces these temporary list/selection controls.
+
+The following sections document the temporary compatibility list, not the persistent studio API.
+For current saved-assignment discovery, actual visibility, exclusions and repeat-export contracts,
+use [ALBUM-STUDIO.md](ALBUM-STUDIO.md). Existing downloadable files remain user-kept; saved albums
+can prepare fresh exports through the studio contract after provider revalidation.
 
 ## List and selection
 
@@ -53,7 +58,7 @@ This integration adds no album CRUD or public sharing screen.
   refresh action retries. After workflow cleanup, reloading shows retained captions and album titles
   with no active-upload status and no QR selection.
 
-## Existing Unlisted videos
+## Existing Public/Unlisted videos
 
 - The backend derives the app owner from a verified Auth identity/live session. A service-only
   `channel_library_context` RPC returns credentials only for that owner's live workflow and verified
@@ -78,7 +83,7 @@ This integration adds no album CRUD or public sharing screen.
   so late responses cannot restore expired titles or continuation cursors. Credential rotation uses
   a backend-only compare-and-swap without extending the deadline; terminal `invalid_grant` clears
   the unusable workflow and requires reconnection.
-- Select up to 50 existing Unlisted videos, choose one of the four existing QR styles, confirm that
+- Select up to 50 existing Public/Unlisted videos, choose one of the four existing QR styles, confirm that
   downloaded files will be kept, then choose **Prepare selected Unlisted QR files**. Selection
   follows the displayed list order. The preview offers an A4 HTML sheet, individual SVGs, browser
   Print / Save as PDF, and the version-1 captions-and-links JSON export. Provider titles appear only
@@ -110,7 +115,7 @@ This integration adds no album CRUD or public sharing screen.
    `albums.title`/`sort_order`/`qr_preset_id` are app-authored controls. Do not persist provider
    upload inputs into these fields automatically. The list reads these existing relations through
    the `video_library` projection; it adds no new lasting storage.
-2. #15 owns consent, visibility selection/Public confirmation, upload progress/retry/resume/cancel
+2. #15 owns temporary consent, Unlisted-only uploads, progress/retry/resume/cancel
    and trusted processing/visibility verification. The list cannot write those protected fields. Its
    upload button opens the existing production upload flow.
 3. An uploaded `QrChoice` carries `{videoId, jobId, workflowId}`. An existing-video choice carries

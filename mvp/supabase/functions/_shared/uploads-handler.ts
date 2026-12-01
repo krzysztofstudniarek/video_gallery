@@ -43,6 +43,7 @@ type JobContext = {
   session: { session_cipher: string; key_id: string } | null;
   connection: {
     workflow_id: string;
+    credential_id?: string;
     channel_id: string;
     refresh_cipher: string;
     key_id: string;
@@ -96,7 +97,7 @@ export class UploadCoordinator {
     const refresh = await unseal(
       this.key(c.key_id),
       this.owner,
-      `workflow:${c.workflow_id}:refresh:${c.key_id}`,
+      `workflow:${c.credential_id ?? c.workflow_id}:refresh:${c.key_id}`,
       c.refresh_cipher,
     );
     const id = this.env("YOUTUBE_CLIENT_ID"), secret = this.env("YOUTUBE_CLIENT_SECRET");
@@ -115,7 +116,7 @@ export class UploadCoordinator {
       });
     } catch (error) {
       if (error instanceof ActionError && error.code === "reconnect_youtube") {
-        await this.rpc("finish_upload_workflow", { p_workflow: c.workflow_id });
+        await this.rpc("reject_upload_authorization", { p_workflow: c.workflow_id });
       }
       throw error;
     }
@@ -134,7 +135,7 @@ export class UploadCoordinator {
           p_cipher: await seal(
             this.key(c.key_id),
             this.owner,
-            `workflow:${c.workflow_id}:refresh:${c.key_id}`,
+            `workflow:${c.credential_id ?? c.workflow_id}:refresh:${c.key_id}`,
             result.refresh_token,
           ),
         })
@@ -150,7 +151,7 @@ export class UploadCoordinator {
       return await operation();
     } catch (error) {
       if (error instanceof ActionError && error.code === "reconnect_youtube") {
-        await this.rpc("finish_upload_workflow", { p_workflow: c.job.workflow_id });
+        await this.rpc("reject_upload_authorization", { p_workflow: c.job.workflow_id });
       }
       throw error;
     }

@@ -1,5 +1,12 @@
 # Application authentication and account deletion
 
+The [persistent-album contract](ALBUM-STUDIO.md) adds separate explicit continuing YouTube consent;
+Google sign-in remains independent. Existing temporary grants are never promoted. Account deletion
+now removes live Supabase sessions immediately, deletes saved authorized links/grants, and enqueues
+encrypted provider revocation before Auth identity cleanup. The installed ten-minute HTTP schedule
+retries account deletion and provider revocation for inactive/deleted owners. Backend configuration,
+monitoring and operational gates are documented in the contract.
+
 Issue #4 uses Supabase Auth as the sole identity/session system. The owner chose persistent browser
 sign-in and a minimal account-deletion UI on 23 October 2026. Google login requests only
 `openid email profile`; YouTube upload/read consent, tokens and refresh remain separate (#14).

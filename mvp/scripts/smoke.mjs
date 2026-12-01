@@ -38,4 +38,14 @@ const share = await send("/functions/v1/share?token=invalid", { redirect: "manua
 if (share.status !== 404) throw new Error("Invalid share was not rejected");
 const table = await send("/rest/v1/spike_items?select=id&limit=1", { headers: { apikey: key } });
 if (![401, 403].includes(table.status)) throw new Error("Anonymous table permissions smoke failed");
+
+for (const endpoint of ["uploads", "studio"]) {
+  const response = await send(`/functions/v1/${endpoint}`, {
+    method: "POST",
+    headers: { apikey: key, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "create" }),
+  });
+  if (response.status !== 401) throw new Error(`Anonymous ${endpoint} request was not rejected`);
+}
+
 console.log("Staging smoke passed: health, JWT boundary, invalid share and anonymous table denial");

@@ -8,39 +8,49 @@ Let 5–10 pilot users create physical albums with uploaded YouTube videos and s
 
 YouTube is the only video platform. In-app uploads to the user's own YouTube channel are required; a pasted-link-only release does not satisfy this MVP.
 
-The production upload flow defaults to YouTube Unlisted and lets the user choose Unlisted, Private or Public. Every request explicitly sends the chosen status.privacyStatus; never silently change visibility. Unlisted means anyone with the link can view and share it, Private restricts viewing to selected accounts, and Public is publicly visible and may appear in search results or on the channel.
+The agreed workflow is **Create Album → Assign Videos to Album → Design Labels → Review & Export**.
+Albums remain saved and editable after export. Store optional client/event fields, independently
+authored captions/order, QR preset, 20/25/30/40/50 mm size, A4 orientation and caption preference.
+Defaults are 25 mm, portrait, captions enabled; no numbering or cutting lines.
 
-Selecting Public opens an accessible warning modal explaining that anyone can find and watch the video. The user must explicitly confirm “Use Public” before the selection is applied; Cancel or Escape preserves the previous selection. Choosing or confirming visibility does not start an upload. The backend requires Public confirmation for the specific upload, and a new upload resets that confirmation. The selector and modal are delivered in #15; the existing staging probe remains an Unlisted-only feasibility tool.
-
-QR generation requires successful processing and verified effective Public or Unlisted visibility; Public uploads must have been explicitly confirmed. A Private upload can complete successfully while remaining ineligible for printing. A provider visibility mismatch produces an actionable error and cannot silently change the user's choice.
+All new uploads are **Unlisted only**, enforced at Edge, SQL and provider construction. Existing
+Public/Unlisted videos from the connected channel can be assigned after trusted verification.
+Private, foreign-channel and unprocessed videos cannot become printable; assignment never changes
+YouTube visibility. No anonymous playback worker or attestation is required.
 
 ## User journey
 
-1. Sign in with Google.
-2. Separately authorize YouTube uploads and confirm the destination channel.
-3. Select videos to upload and set the YouTube visibility; Unlisted is initially selected. Confirm the warning if choosing Public.
-4. Explicitly start the upload and see progress/processing; failures have actionable retry/cancel options.
-5. Wait for successful processing and verified effective Public or Unlisted visibility before printing. Private remains available as an upload choice but is not eligible for QR generation.
-6. Select ready app uploads or existing Unlisted videos from the connected channel, complete the pre-print verification, choose a predefined QR style and preview the sheet.
-7. Check anonymous viewing, then download and print individual codes or an A4 sheet. Every code links directly to YouTube.
-8. Download the captions-and-links export before finishing. Keep the files for reprinting; scan directly on YouTube without an app account. Delete app data as needed. Pilot feedback is collected face to face by the owner.
+1. Sign in with Google and create/select a client album.
+2. Separately consent to continuing YouTube authorization and confirm the owning channel.
+3. Upload Unlisted videos into the explicitly selected album, or assign verified existing videos.
+4. Edit captions/order and label settings, then preview all authored entries.
+5. Prepare a new export through trusted provider revalidation. Export currently ready entries and
+   show explicit exclusions. No ready entries means no export.
+6. Generate browser SVG/A4 sheets and optional links exports. Each video code contains its direct
+   canonical YouTube watch URL. Acknowledge the prepared album revision after output succeeds.
+7. Reopen in a later authenticated session, edit and prepare a fresh export. Old downloaded files
+   and printed codes remain independent of later app edits/deletion.
 
-App-hosted public album/cover links and later in-app regeneration of old video codes are deferred. Finished workflows remove temporary YouTube data; the downloaded files are the reprinting source. See [the accepted direct-QR and retention decision](ADR-002-direct-youtube-qr.md).
+[ADR 003](ADR-003-persistent-albums.md) supersedes temporary-only saved-video retention and Public/
+Private upload choices. [Issue #48](https://github.com/krzysztofstudniarek/video_gallery/issues/48)
+delivers [the backend contract](../mvp/ALBUM-STUDIO.md); #49 delivers the production studio UI.
+App public album/cover pages, single album QR codes, resolvers and a permanent export archive remain
+outside scope. The compatibility frontend still uses temporary workflows during this handoff.
 
 ## Architecture
 
 - Supabase-native backend: managed Auth, PostgreSQL/RLS, generated Data API and TypeScript/Deno Edge Functions. The React/Vite frontend is hosted on Vercel at `https://momentsreply.com/`. #26 implements the shared browser-history router and validates deep links/OAuth callbacks; production backend activation and operations remain in #10. No separate Python server.
-- Bookmarkable app screens, direct loads/reloads and browser Back/Forward are required from the start. Use one shared React Router layer, guarded owner-only screens, safe signed-out returns and the existing exact root callbacks. Follow the [routing implementation plan](ROUTING.md); the post-login default is a home screen with navigation links. This does not add album-management or public sharing screens.
+- Bookmarkable app screens, direct loads/reloads and browser Back/Forward are required from the start. Use one shared React Router layer, guarded owner-only screens, safe signed-out returns and the existing exact root callbacks. Follow the [routing implementation plan](ROUTING.md); the post-login default is a home screen with navigation links. The production album studio routes are delivered by #49; no public sharing screens.
 - Postgres metadata with versioned Supabase SQL migrations, ownership indexes, constraints and tested RLS policies on every exposed table.
 - Supabase Auth manages identities/sessions; user-scoped Data API access enforces RLS. Protected Edge Functions validate JWTs. Backend-only privileged keys never enter the frontend.
-- Temporary encrypted YouTube credentials in a private non-exposed schema with key IDs/revocation handling; Edge Functions refresh only for the active workflow, separately from Supabase Auth.
+- Separate encrypted continuing-consent credentials and temporary workflow credentials in a private schema, versioned by key ID, independently of Supabase Auth.
 - Owner-scoped resumable upload jobs, idempotency keys, bounded polling and processing/visibility verification.
-- Keep requested visibility, per-upload Public confirmation, trusted effective visibility and QR eligibility distinct. Browser clients cannot forge verified provider state.
+- Require Unlisted uploads and keep trusted actual visibility/processing and QR eligibility protected. Browser clients cannot forge verified provider state.
 - Validate direct browser-to-YouTube transfers before implementation; no persistent video storage or transcoding in Supabase.
 - QR payloads are validated final YouTube watch URLs; scans and playback go directly to YouTube, independently of app hosting or authorization. No production sharing tokens, public resolver or album/cover routes. Anonymous table reads remain denied.
-- Browser-generated SVG codes and browser Print / Save as PDF, plus a downloadable captions-and-links export. The user keeps the finished files; the app does not archive provider URLs or QR payloads.
+- Browser-generated SVG codes and browser Print / Save as PDF, plus a downloadable captions-and-links export. The user keeps the finished files; the app retains authorized verified associations, without archiving rendered QR payloads.
 - No app or YouTube API call on scans. Later provider visibility/deletion changes are handled by YouTube; changing a printed destination requires a new code.
-- Apply [ADR 002](ADR-002-direct-youtube-qr.md): remove temporary provider data at workflow completion/cancellation, with an absolute seven-day cap for interrupted workflows. OAuth state is single-use/ten minutes. One bounded expiry sweep covers inactive owners too; no ongoing metadata refresh.
+- Apply [ADR 003](ADR-003-persistent-albums.md): saved associations refresh after 20 days and expire after 29 days unless successfully refreshed. Scheduled maintenance covers inactive owners with bounded quota/retries. Temporary jobs keep their original seven-day maximum; OAuth state is single-use/ten minutes.
 - Disconnect/account deletion removes app data as applicable without changing YouTube videos or printed codes.
 - Supabase CLI, Deno and frontend dependencies are pinned by completed #2; CI checks formatting, lint, types, tests, builds, migrations/RLS and database type drift. Supabase replaces the earlier Python Workers plan.
 
@@ -99,13 +109,13 @@ Execution order and completion boundaries:
 1. #1/#2/#25/#3/#4 are closed. Apply their existing Auth, ownership and lifecycle contracts rather than reopening their completed foundation work.
 2. Implement shared navigation in #26 now: bookmarkable video/account screens, root callbacks, safe login returns, Vercel fallback/asset behavior and synthetic browser tests. Feature placeholders can prove the router without waiting for downstream screens. Host/domain and live root callback evidence are recorded, but routed navigation and host privacy/rollout checks remain open.
 3. The [minimal video list/QR selection](../mvp/VIDEOS.md) in #5 and production channel work in #14 consume the shared shell for UI integration. Their data/provider work can proceed in parallel. #5 does not wait for #15; album CRUD and caption/order editing remain outside management scope.
-4. #15 consumes #5/#14 and adds routed uploads, visibility/Public confirmation, progress and safe navigation/reload/retry/resume/cancel recovery. Navigation cannot initiate another upload or extend expiry. #6 validates direct YouTube destinations independently of app route URLs.
+4. #15 consumes #5/#14 and adds routed Unlisted-only uploads, progress and safe navigation/reload/retry/resume/cancel recovery. Navigation cannot initiate another upload or extend expiry. #6 validates direct YouTube destinations independently of app route URLs.
 5. #7 adds routed private preview/downloads; #8 integrates account/privacy/export/deletion with navigation. Bookmarks cannot recover purged destinations. #10 handles Vercel release/rollback, exact callbacks, logging, independent cleanup/backups and the backend-only deployment workflow/legacy Pages unpublication checklist.
 6. #11 gates launch, including the complete navigation matrix in [ROUTING.md](ROUTING.md). #12 remains the release tracker. The post-login default is the home screen with navigation links; this plan does not add future album screens.
 
 ## Pilot release gate
 
-- Sign-in → channel connection → video selection/upload → default-Unlisted upload → processing/visibility verification → preset → print → anonymous scan works. Repeat for explicitly confirmed Public; a completed Private upload cannot generate QR codes.
+- Sign-in → create/select album → continuing channel consent → Unlisted upload or existing Public/Unlisted assignment → trusted processing/visibility verification → design → export → manual paper scan. Public/Private upload requests fail; Private destinations cannot print. Reopen and freshly re-export saved albums.
 - Verify the Public warning, confirmation, cancellation/Escape, default selection and backend rejection of unconfirmed Public requests. Selecting visibility alone never uploads. Provider mismatches block QR readiness without changing the requested privacy.
 - Applicable Google OAuth publishing/scope verification, YouTube compliance/audit requirements and actual production quotas are checked and resolved separately in #14. Use current official sources and project evidence rather than assuming every unverified project is private-only or every project needs the same audit. Unsupported provider visibility cannot be used as a silent fallback.
 - Interrupted/retried uploads do not duplicate videos; revocation, quota failures and incorrect privacy produce clear errors.

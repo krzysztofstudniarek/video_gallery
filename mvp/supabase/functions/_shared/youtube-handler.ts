@@ -1,3 +1,4 @@
+import { AlbumStudio } from "./studio-handler.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireUser } from "./auth.ts";
 import { dispatchAction } from "./youtube/actions.ts";
@@ -24,6 +25,11 @@ export function youtubeHandler(env: Env, send: typeof fetch = fetch) {
       const { user } = await requireUser(request, config, send);
       const body = await readJson(request) as Record<string, unknown>;
       const admin = createClient(config.supabaseUrl, config.serviceKey, options);
+      if (
+        body?.action === "complete" && typeof body.state === "string" && body.state.startsWith("s_")
+      ) {
+        return reply(await new AlbumStudio(admin, user.id, env, config.origin, send).act(body));
+      }
       if (
         body && (["connect", "connection", "workflow_disconnect"].includes(String(body.action)) ||
           (body.action === "complete" && typeof body.state === "string" &&

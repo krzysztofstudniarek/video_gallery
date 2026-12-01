@@ -8,7 +8,15 @@ The active Supabase MVP workspace is in [mvp/](mvp/README.md), with a React/Type
 
 ## Free MVP
 
-The planned product flow is: sign in with Google, connect your YouTube channel, upload videos or choose existing Unlisted videos, select videos for QR codes, choose a QR style, print and scan. Management stays at a minimal video list and QR selection; uploads connect in #15. Uploads default to Unlisted (anyone with the link can view/share). Users may choose Private or Public; Public requires a warning and explicit confirmation that the video will be publicly visible. QR generation requires successful processing and verified Public or Unlisted visibility; Private is ineligible. The current staging probe remains an Unlisted-only feasibility tool; the production selector/modal is tracked in #15. QR codes contain direct YouTube watch URLs, so scans/playback do not depend on this app. Users download the finished sheets and captions-and-links export for reprinting. The service keeps app-authored album data and temporary encrypted upload/provider data, never video files; provider data is removed at workflow completion/cancellation or within seven days for interrupted work.
+The product flow is **Create Album → Assign Videos to Album → Design Labels → Review & Export**.
+[Persistent-album backend #48](mvp/ALBUM-STUDIO.md) preserves editable client albums, captions,
+ordering, print settings and verified assignments across exports and authenticated sessions. #49
+delivers the production studio UI. New uploads are Unlisted only; existing Public/Unlisted channel
+videos can be assigned after trusted verification. Private videos cannot be printed. Each QR links
+directly to YouTube, independently of app hosting. Continuing authorization and scheduled provider
+refresh/deletion govern saved associations; temporary upload capabilities keep seven-day deadlines.
+No video files are stored. See [ADR 003](docs/ADR-003-persistent-albums.md) and the exact
+[backend/rollout contract](mvp/ALBUM-STUDIO.md).
 
 - [MVP scope and architecture](docs/MVP.md)
 - [Bookmarkable navigation and implementation plan](docs/ROUTING.md)
@@ -24,7 +32,7 @@ YouTube uploads are required for the MVP. Other platforms, payments, AI features
 
 ## MVP stack
 
-Supabase Auth for Google sign-in, Supabase PostgreSQL with row-level security for metadata, and TypeScript/Deno Edge Functions for YouTube OAuth, upload coordination and pre-print verification. React/TypeScript/Vite supplies the frontend and browser-generated styled QR sheets. Supabase is the backend; frontend hosting, SPA routing and OAuth callbacks are validated in #26, with production activation and operations in #10. #25 is recorded in ADR 002; it supersedes the app redirect/album-sharing plan. No ongoing provider refresh or app-hosted QR resolver is required.
+Supabase Auth for Google sign-in, Supabase PostgreSQL with row-level security for metadata, and TypeScript/Deno Edge Functions for YouTube OAuth, upload coordination and pre-print verification. React/TypeScript/Vite supplies the frontend and browser-generated styled QR sheets. Supabase is the backend; frontend hosting, SPA routing and OAuth callbacks are validated in #26, with production activation and operations in #10. #25 is recorded in ADR 002; it supersedes the app redirect/album-sharing plan. ADR 003 adds scheduled provider refresh/deletion for saved albums; no app-hosted QR resolver is required.
 
 This supersedes the Python/FastAPI/Cloudflare architecture: Supabase Edge Functions do not host Python. The original Python code and any local spike work remain reference; no new Python service is planned. Issue #1 validates the Supabase stack.
 
