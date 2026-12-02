@@ -41,6 +41,7 @@ function backend() {
       live = true;
       return Response.json("2026-11-12T12:00:00Z");
     }
+    if (name === "pending_youtube_workflow") return Response.json(live);
     if (name === "consume_youtube_workflow") {
       if (!state || body.p_owner !== owner || body.p_hash !== state.p_hash || !live) {
         return Response.json([]);
@@ -77,6 +78,16 @@ function backend() {
       credential = null;
       live = false;
       state = null;
+      return Response.json(null);
+    }
+    if (name === "studio_queue_orphan_token") {
+      pending.push({
+        id: "orphan",
+        owner_id: owner,
+        workflow_id: body.p_id,
+        key_id: body.p_key_id,
+        refresh_cipher: body.p_cipher,
+      });
       return Response.json(null);
     }
     if (name === "pending_provider_revocations") return Response.json(pending);
@@ -137,7 +148,7 @@ function backend() {
   };
 }
 async function start(b: ReturnType<typeof backend>) {
-  const result = await b.call({ action: "connect", owner_id: "forged" });
+  const result = await b.call({ action: "connect", albumId: owner, owner_id: "forged" });
   assert(result.ok);
   const url = new URL((await result.json()).authorization_url);
   assert(url.searchParams.get("code_challenge_method") === "S256");
@@ -186,7 +197,9 @@ Deno.test("missing scopes and invalid workflow key configuration fail closed wit
   assert(!(await (await b.call({ action: "connection" })).json()).connected);
   const c = backend();
   c.env.YOUTUBE_TOKEN_ACTIVE_KEY_ID = "absent";
-  assert((await c.call({ action: "connect" })).status === 503 && c.exchanges() === 0);
+  assert(
+    (await c.call({ action: "connect", albumId: owner })).status === 503 && c.exchanges() === 0,
+  );
 });
 
 Deno.test("empty or expired revocation material never implies the Google grant was revoked", async () => {

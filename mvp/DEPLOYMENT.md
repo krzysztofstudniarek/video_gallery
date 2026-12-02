@@ -137,3 +137,23 @@ command-line URL. This avoids direct database IPv6 connectivity without adding a
 References: [Supabase deployments](https://supabase.com/docs/guides/functions/deploy),
 [environment migrations](https://supabase.com/docs/guides/deployment/managing-environments),
 [Edge HTTP routing limitations](https://supabase.com/docs/guides/functions/http-methods).
+
+## Persistent album backend deployment (#48)
+
+The additive migration and `studio` function introduce explicit saved-album semantics; the production
+studio UI remains #49. Reuse the existing shared Supabase/Google project approved in #12. No new
+project, key, paid service or deployment is authorized by the implementation itself.
+
+The manual backend workflow now also requires secret `SUPABASE_SERVICE_ROLE_KEY`, containing the
+**existing** shared project's service-role key. `deploy.mjs` deploys studio and then configures the
+installed pg_cron/pg_net HTTP schedule with that same project's URL/key through a backend-only RPC.
+Configuration failure fails deployment. Never print the secret, return it to a browser or generate
+another credential for tests. Hosted anonymous smoke covers both `uploads` and `studio`.
+
+Deploy the small compatible Account/Unlisted-only upload frontend change alongside the backend:
+new temporary connections explicitly select an album; old in-flight workflows/callbacks remain.
+Do not enable the new studio UI until #49 is integrated and the configured schedules, inactive-owner
+refresh, failure expiry, account/revocation retries and monitoring have operator evidence. Follow
+[ALBUM-STUDIO.md](ALBUM-STUDIO.md) for exact API/configuration, rollout/rollback and restore steps.
+Backup physical erasure, external ledger recovery, key custody, provider approval/quotas, hosting
+availability and manual paper scans remain #8/#10/#11/#12/#14 release gates, not implicit sign-off.

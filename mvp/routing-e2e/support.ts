@@ -33,7 +33,8 @@ export async function mockBackend(page: Page) {
     if (path.endsWith("/health")) body = { status: "ok", application: "videoalbum" };
     else if (path.endsWith("/account")) {
       body = { user: { id: owner, email: "routing@example.test" }, deletion_requested: false };
-    } else if (path.includes("/rest/")) body = [];
+    } else if (path.endsWith("/albums")) body = [{ id: owner, title: "Explicit target album" }];
+    else if (path.includes("/rest/")) body = [];
     else if (path.endsWith("/channel-library")) body = { connected: false };
     else if (path.endsWith("/youtube")) {
       const action = request.method() === "POST" ? request.postDataJSON().action : "";

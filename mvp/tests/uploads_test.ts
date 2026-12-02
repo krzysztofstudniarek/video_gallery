@@ -48,12 +48,14 @@ const video = {
   fileDetails: { fileSize: "1024" },
   contentDetails: { duration: "PT1S" },
 };
-Deno.test("production metadata preserves authored text, bounds UTF-8 description and requires per-upload Public consent", async () => {
+Deno.test("production metadata preserves authored text, bounds UTF-8 description and rejects Public and Private requests", async () => {
   const input = uploadRequest(request);
   assert(input.caption !== input.description);
   for (
     const patch of [
       { confirmPublic: false, visibility: "public" },
+      { confirmPublic: true, visibility: "public" },
+      { visibility: "private" },
       { title: "<invalid>" },
       { description: "é".repeat(2501) },
       { size: 1073741825 },
@@ -64,12 +66,12 @@ Deno.test("production metadata preserves authored text, bounds UTF-8 description
   const body = uploadMetadata({
     upload_title: request.title,
     upload_description: request.description,
-    requested_visibility: "public",
+    requested_visibility: "unlisted",
     public_confirmed_at: "2026-11-06T12:00:00Z",
   }, false);
   assert(
     body.snippet.title === request.title && body.snippet.description === request.description &&
-      body.status.privacyStatus === "public",
+      body.status.privacyStatus === "unlisted",
   );
   await rejects(
     () =>
@@ -79,7 +81,7 @@ Deno.test("production metadata preserves authored text, bounds UTF-8 description
         requested_visibility: "public",
         public_confirmed_at: null,
       }, false),
-    "public_confirmation_required",
+    "unlisted_upload_required",
   );
 });
 Deno.test("trusted verification checks exact ID, channel, requested privacy, processing, size and duration without silently changing privacy", async () => {
@@ -305,7 +307,7 @@ async function backend() {
           live = false;
           row.session = null;
           return Response.json(true);
-        case "finish_upload_workflow":
+        case "reject_upload_authorization":
           live = false;
           return Response.json(true);
         default:
@@ -461,11 +463,7 @@ Deno.test("privacy mismatch blocks readiness; a completed Private upload never b
   const c = await backend();
   c.row.job.requested_visibility = "private";
   c.provider.status.privacyStatus = "private";
-  await c.coordinator.act(dispatch);
-  const completed = await c.coordinator.act({ action: "reconcile", jobId: job });
-  assert(
-    "state" in completed && completed.state === "completed" && !completed.qrEligible,
-  );
+  await rejects(() => c.coordinator.act(dispatch), "unlisted_upload_required");
 });
 Deno.test("production endpoint authenticates, limits request size and never reflects provider failures", async () => {
   const b = await backend();

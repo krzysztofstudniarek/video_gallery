@@ -68,7 +68,7 @@ async function entry(
     data.workflows.push(next.data!.id);
   }
   const workflowId = data.workflows.at(-1)!;
-  const requested = patch.requested_visibility ?? "unlisted";
+  const requested = "unlisted";
   const reserved = await admin.rpc("create_upload_job", {
     p_owner: data.user.id,
     p_workflow: workflowId,
@@ -77,7 +77,7 @@ async function entry(
     p_description: "",
     p_caption: caption,
     p_visibility: requested,
-    p_public: requested === "public",
+    p_public: false,
     p_size: 1024,
     p_hash: "a".repeat(64),
     p_kids: false,
@@ -157,10 +157,8 @@ test.afterEach(async () => {
 test("minimal list selects only trusted eligible uploads; order is deterministic", async ({ page }) => {
   const data = await fixture();
   const unlisted = await entry(data, "Synthetic ready Unlisted", {}, -1);
-  const publicVideo = await entry(data, "Synthetic ready Public", {
-    requested_visibility: "public",
-    effective_visibility: "public",
-    public_confirmed_at: new Date().toISOString(),
+  const publicVideo = await entry(data, "Synthetic ready second Unlisted", {
+    effective_visibility: "unlisted",
   }, 1);
   for (
     const [caption, patch] of [
@@ -202,7 +200,9 @@ test("minimal list selects only trusted eligible uploads; order is deterministic
   await expect(checkboxes.first()).toHaveAccessibleName(
     "Select Synthetic ready Unlisted for QR code",
   );
-  await expect(checkboxes.last()).toHaveAccessibleName("Select Synthetic ready Public for QR code");
+  await expect(checkboxes.last()).toHaveAccessibleName(
+    "Select Synthetic ready second Unlisted for QR code",
+  );
   for (let i = 1; i < 11; i++) await expect(checkboxes.nth(i)).toBeDisabled();
   await checkboxes.first().check();
   await checkboxes.last().check();

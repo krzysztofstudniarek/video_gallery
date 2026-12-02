@@ -2,7 +2,7 @@
 
 Status: **option B selected by the owner on 22 October 2026**. The pilot targets 5–10 people,
 usually uploading 1–3 minute clips of 100–300 MiB, and at least three completed printed albums.
-The user-facing MVP is free. [ADR 002](ADR-002-direct-youtube-qr.md), accepted later on the same day, supersedes the app redirect, ongoing metadata refresh, 24/48-hour link freshness and printed-code hosting assumptions below. Product/admission values remain selected. These are app limits, separate from provider quotas and channel
+The user-facing MVP is free. [ADR 002](ADR-002-direct-youtube-qr.md), accepted later on the same day, supersedes the app redirect, 24/48-hour link freshness and printed-code hosting assumptions below. [ADR 003](ADR-003-persistent-albums.md) subsequently adds continuing authorization and scheduled refresh for saved albums. Product/admission values remain selected. These are app limits, separate from provider quotas and channel
 eligibility. No live settings, uploads, purchases or deployments are authorized by this decision.
 
 [mvp/pilot-limits.json](../mvp/pilot-limits.json) is the machine-readable contract for the selected
@@ -41,10 +41,9 @@ its call is included in provider usage. Also apply the app's 60/day and per-acco
 Production values must be checked before enabling admission; an unknown allocation is not 100.
 Provider metrics can lag, so coordinate other consumers and conservatively retain ambiguous calls.
 
-Unlisted remains the initial choice; Private and explicitly confirmed Public are available. Every
-initiation sends the selected privacy. QR generation requires trusted successful processing,
-channel/job association and effective Public/Unlisted visibility; Public confirmation is per upload.
-Private can finish without QR eligibility. Over-limit or unverifiable media cannot be marked ready
+All new uploads explicitly request Unlisted; Public and Private requests are rejected. Existing
+Public/Unlisted channel videos can be assigned after trusted verification. QR generation requires
+successful processing, channel identity and current actual Public/Unlisted visibility. Over-limit or unverifiable media cannot be marked ready
 from client declarations. A file may already exist in YouTube when rejected by the app; never
 implicitly delete it or change its visibility. No video bytes pass through Supabase.
 
@@ -112,7 +111,7 @@ The JSON contract deliberately contains only the selected profile.
 | Remove temporary provider data at workflow end/cancellation; fixed seven-day maximum for interrupted workflows | Since workflow creation, never extended | Accepted ADR 002 contract | Private DB expiry/cleanup; provider session expiry may be earlier | #15/#10 implementation; ambiguous jobs never auto-reupload |
 | OAuth state 10 minutes, single use | Since creation | Established security pattern | DB atomic consumption and cleanup | #14 production callback implementation |
 | Scheduler ≤1 tick/minute, ≤50 jobs/batch, one worker lease | Run | Avoid sleeping/per-job functions | DB due-job claims, scheduled Edge | #10/#15 scheduling proof |
-| No post-workflow provider refresh or scan resolver | Direct YouTube scans | Accepted ADR 002 contract | Pre-print verification in the active workflow; no ongoing freshness state | #6/#7/#15 implementation |
+| Saved association refresh; no scan resolver | Direct YouTube scans | ADR 003 supersedes temporary-only retention | Scheduled refresh/expiry plus fresh export verification | #48 backend / #49 studio integration |
 | Immediate local stop on disconnect/deletion; purge as soon as possible, within seven days and before any earlier original expiry | Request/detection/deadline | Accepted ADR 002 contract | Owner-verified Edge + bounded expiry sweep | #8/#10 backup exclusion/erasure and cleanup availability |
 | Album title 120 chars; caption 500 chars; YouTube title 100 chars, description 5,000 UTF-8 bytes | Per field | Print usability and full native field capacity | DB app fields/Edge provider validation | #8/#15 correlation must not silently reduce native limits |
 | Metadata JSON ≤64 KiB, no media/unknown fields | Actual streamed bytes/request | Bound parsing and allow escaping | Edge body guard | #15; current 8 KiB probe bound remains historical |
@@ -221,3 +220,15 @@ Before launch, resolve production quotas/other consumers and applicable approval
 browser/trusted validation and atomic enforcement (#3/#8/#15), the lifecycle/backup
 implementation (ADR 002/#25), frontend/callback routing proof (#26), and actual operating budget/restore
 readiness (#10). This decision does not close those feature issues.
+
+## Saved-album maintenance budget (#48)
+
+Retained associations become due after 20 days and expire after 29 days without a successful refresh.
+Each scheduled claim reserves 12 general YouTube query units for at most two owners (at most 200
+entries/owner, four videos.list batches and one channels.list each). Maintenance reserves at most
+1,000 units per UTC date; unused reservations are not refunded. Retries back off from 15 minutes
+to at most six hours. This is a conservative app budget, not proof of available provider quota.
+Opening/discovering/printing and other consumers also cost quota. Validate shared-project headroom,
+monitor overdue work and lower maintenance/admission limits before public rollout if necessary.
+SQL expiry still erases data when the refresh budget or provider is unavailable. See
+[operations and release gates](../mvp/ALBUM-STUDIO.md#operations-and-restoration).

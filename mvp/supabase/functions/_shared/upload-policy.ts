@@ -9,7 +9,7 @@ export type UploadRequest = {
   title: string;
   description: string;
   caption: string;
-  visibility: "private" | "unlisted" | "public";
+  visibility: "unlisted";
   confirmPublic: boolean;
   size: number;
   sha256: string;
@@ -22,9 +22,8 @@ export function uploadRequest(body: Record<string, unknown>): UploadRequest {
     /[<>]/.test(body.title) || typeof body.description !== "string" ||
     new TextEncoder().encode(body.description).length > 5000 || /[<>]/.test(body.description) ||
     typeof body.caption !== "string" || [...body.caption].length > 2000 ||
-    !["private", "unlisted", "public"].includes(String(body.visibility)) ||
+    body.visibility !== "unlisted" ||
     typeof body.confirmPublic !== "boolean" ||
-    (body.visibility === "public" && !body.confirmPublic) ||
     typeof body.size !== "number" || !Number.isSafeInteger(body.size) ||
     body.size < 1 || body.size > uploadLimits.bytes ||
     typeof body.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(body.sha256) ||
@@ -38,8 +37,8 @@ export function uploadMetadata(input: {
   requested_visibility: string;
   public_confirmed_at: string | null;
 }, kids: boolean) {
-  if (input.requested_visibility === "public" && !input.public_confirmed_at) {
-    throw new ActionError("public_confirmation_required", 409);
+  if (input.requested_visibility !== "unlisted") {
+    throw new ActionError("unlisted_upload_required", 409);
   }
   return {
     snippet: { title: input.upload_title, description: input.upload_description, categoryId: "22" },

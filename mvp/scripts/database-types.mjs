@@ -12,6 +12,7 @@ const result = spawnSync(executable, [
   "--local",
   "--schema",
   "public",
+  ...(process.env.SUPABASE_WORKDIR ? ["--workdir", process.env.SUPABASE_WORKDIR] : []),
 ], {
   cwd: workspace,
   encoding: "utf8",

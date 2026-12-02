@@ -3,7 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select no_plan();
 insert into auth.users(id) values('00000000-0000-4000-8000-000000000061'),('00000000-0000-4000-8000-000000000062');
 insert into public.profiles(owner_id) values('00000000-0000-4000-8000-000000000061'),('00000000-0000-4000-8000-000000000062');
-select public.start_youtube_workflow('00000000-0000-4000-8000-000000000061',repeat('a',64),'cipher','test','10000000-0000-4000-8000-000000000061');
+insert into public.albums(id,owner_id,title) values('90000000-0000-4000-8000-000000000061','00000000-0000-4000-8000-000000000061','Synthetic');
+select public.start_youtube_workflow('00000000-0000-4000-8000-000000000061',repeat('a',64),'cipher','test','10000000-0000-4000-8000-000000000061','90000000-0000-4000-8000-000000000061');
 select public.save_youtube_workflow('00000000-0000-4000-8000-000000000061','10000000-0000-4000-8000-000000000061','cipher','test','synthetic-channel','Synthetic');
 create temporary table fixture as select '00000000-0000-4000-8000-000000000061'::uuid owner_id,
  '10000000-0000-4000-8000-000000000061'::uuid workflow_id,

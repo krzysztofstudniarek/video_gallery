@@ -1,8 +1,17 @@
+import { durationSeconds } from "./upload-policy.ts";
 import { ActionError } from "./youtube/errors.ts";
 import { googleJson } from "./youtube/google.ts";
 
 const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
-export type ChannelVideo = { id: string; title: string; processed: boolean };
+export type ChannelVideo = {
+  id: string;
+  title: string;
+  processed: boolean;
+  thumbnailUrl: string | null;
+  durationSeconds: number | null;
+  visibility: "public" | "unlisted" | "private";
+  processing: "succeeded" | "processing" | "failed";
+};
 
 export function validVideoId(value: unknown): value is string {
   return typeof value === "string" && value.length === 11 && videoIdPattern.test(value);
@@ -40,16 +49,20 @@ export class ChannelLibrary {
     return uploadsPlaylistId;
   }
 
-  async videos(ids: string[]): Promise<ChannelVideo[]> {
+  async inspect(ids: string[]): Promise<ChannelVideo[]> {
+    if (ids.length > 50 || !ids.every(validVideoId)) {
+      throw new ActionError("invalid_selection", 400);
+    }
     if (!ids.length) return [];
     const fields = [
       "id",
-      "snippet(channelId,title)",
+      "snippet(channelId,title,thumbnails/default/url)",
+      "contentDetails/duration",
       "status(privacyStatus,uploadStatus)",
       "processingDetails/processingStatus",
     ].join(",");
     const result = await this.get("videos", {
-      part: "snippet,status,processingDetails",
+      part: "snippet,status,processingDetails,contentDetails",
       id: ids.join(","),
       fields: `items(${fields})`,
     });
@@ -58,21 +71,39 @@ export class ChannelLibrary {
     for (const item of result.items) {
       if (
         !validVideoId(item.id) || !ids.includes(item.id) ||
-        item.snippet?.channelId !== this.channelId || item.status?.privacyStatus !== "unlisted"
+        item.snippet?.channelId !== this.channelId ||
+        !["public", "unlisted", "private"].includes(item.status?.privacyStatus)
       ) continue;
       if (typeof item.snippet.title !== "string" || item.snippet.title.length > 200) continue;
-      if (
-        !["uploaded", "processed"].includes(item.status.uploadStatus) ||
-        ["failed", "terminated"].includes(item.processingDetails?.processingStatus)
-      ) continue;
       rows.set(item.id, {
         id: item.id,
         title: item.snippet.title,
+        thumbnailUrl: typeof item.snippet.thumbnails?.default?.url === "string" &&
+            new RegExp(`^https://i\\.ytimg\\.com/vi/${item.id}/[A-Za-z0-9_.-]+$`).test(
+              item.snippet.thumbnails.default.url,
+            )
+          ? item.snippet.thumbnails.default.url
+          : null,
+        durationSeconds: durationSeconds(item.contentDetails?.duration),
+        visibility: item.status.privacyStatus,
+        processing: item.status.uploadStatus === "processed" &&
+            item.processingDetails?.processingStatus === "succeeded"
+          ? "succeeded"
+          : ["failed", "rejected", "deleted"].includes(item.status.uploadStatus) ||
+              ["failed", "terminated"].includes(item.processingDetails?.processingStatus)
+          ? "failed"
+          : "processing",
         processed: item.status.uploadStatus === "processed" &&
           item.processingDetails?.processingStatus === "succeeded",
       });
     }
     return ids.flatMap((id) => rows.has(id) ? [rows.get(id)!] : []);
+  }
+
+  async videos(ids: string[]): Promise<ChannelVideo[]> {
+    return (await this.inspect(ids)).filter((item) =>
+      ["public", "unlisted"].includes(item.visibility) && item.processing !== "failed"
+    );
   }
 
   async page(pageToken?: string) {

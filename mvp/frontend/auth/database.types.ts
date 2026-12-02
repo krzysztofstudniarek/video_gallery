@@ -3,31 +3,97 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   "public": {
     Tables: {
-      "albums": {
+      "album_exports": {
         Row: {
+          "album_id": string;
           "created_at": string;
           "id": string;
           "owner_id": string;
-          "qr_preset_id": number;
-          "sort_order": number;
-          "title": string;
+          "ready_count": number;
+          "revision": number;
         };
         ComputedFields: never;
         Insert: {
+          "album_id": string;
           "created_at"?: string;
-          "id"?: string;
-          "owner_id"?: string;
-          "qr_preset_id"?: number;
-          "sort_order"?: number;
-          "title": string;
+          "id": string;
+          "owner_id": string;
+          "ready_count": number;
+          "revision": number;
         };
         Update: {
+          "album_id"?: string;
           "created_at"?: string;
           "id"?: string;
           "owner_id"?: string;
+          "ready_count"?: number;
+          "revision"?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "album_exports_album_id_owner_id_fkey";
+            columns: ["album_id", "owner_id"];
+            isOneToOne: false;
+            referencedRelation: "albums";
+            referencedColumns: ["id", "owner_id"];
+          },
+        ];
+      };
+      "albums": {
+        Row: {
+          "authored_revision": number;
+          "client_name": string;
+          "created_at": string;
+          "event_date": string | null;
+          "exported_revision": number | null;
+          "id": string;
+          "last_exported_at": string | null;
+          "orientation": string;
+          "owner_id": string;
+          "print_captions": boolean;
+          "qr_preset_id": number;
+          "qr_size_mm": number;
+          "revision": number;
+          "sort_order": number;
+          "title": string;
+          "updated_at": string;
+        };
+        ComputedFields: never;
+        Insert: {
+          "authored_revision"?: number;
+          "client_name"?: string;
+          "created_at"?: string;
+          "event_date"?: string | null;
+          "exported_revision"?: number | null;
+          "id"?: string;
+          "last_exported_at"?: string | null;
+          "orientation"?: string;
+          "owner_id"?: string;
+          "print_captions"?: boolean;
           "qr_preset_id"?: number;
+          "qr_size_mm"?: number;
+          "revision"?: number;
+          "sort_order"?: number;
+          "title": string;
+          "updated_at"?: string;
+        };
+        Update: {
+          "authored_revision"?: number;
+          "client_name"?: string;
+          "created_at"?: string;
+          "event_date"?: string | null;
+          "exported_revision"?: number | null;
+          "id"?: string;
+          "last_exported_at"?: string | null;
+          "orientation"?: string;
+          "owner_id"?: string;
+          "print_captions"?: boolean;
+          "qr_preset_id"?: number;
+          "qr_size_mm"?: number;
+          "revision"?: number;
           "sort_order"?: number;
           "title"?: string;
+          "updated_at"?: string;
         };
         Relationships: [];
       };
@@ -52,6 +118,63 @@ export type Database = {
           "owner_id"?: string;
         };
         Relationships: [];
+      };
+      "saved_video_associations": {
+        Row: {
+          "album_id": string;
+          "connection_id": string;
+          "duration_seconds": number | null;
+          "expires_at": string;
+          "owner_id": string;
+          "processing": string;
+          "provider_title": string;
+          "provider_video_id": string;
+          "refresh_after": string;
+          "thumbnail_url": string | null;
+          "verified_at": string;
+          "video_id": string;
+          "visibility": string;
+        };
+        ComputedFields: never;
+        Insert: {
+          "album_id": string;
+          "connection_id": string;
+          "duration_seconds"?: number | null;
+          "expires_at": string;
+          "owner_id": string;
+          "processing": string;
+          "provider_title": string;
+          "provider_video_id": string;
+          "refresh_after": string;
+          "thumbnail_url"?: string | null;
+          "verified_at": string;
+          "video_id": string;
+          "visibility": string;
+        };
+        Update: {
+          "album_id"?: string;
+          "connection_id"?: string;
+          "duration_seconds"?: number | null;
+          "expires_at"?: string;
+          "owner_id"?: string;
+          "processing"?: string;
+          "provider_title"?: string;
+          "provider_video_id"?: string;
+          "refresh_after"?: string;
+          "thumbnail_url"?: string | null;
+          "verified_at"?: string;
+          "video_id"?: string;
+          "visibility"?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "saved_video_associations_video_id_album_id_owner_id_fkey";
+            columns: ["video_id", "album_id", "owner_id"];
+            isOneToOne: false;
+            referencedRelation: "videos";
+            referencedColumns: ["id", "album_id", "owner_id"];
+          },
+        ];
       };
       "spike_items": {
         Row: {
@@ -169,6 +292,7 @@ export type Database = {
       "upload_workflows": {
         Row: {
           "album_id": string;
+          "continuing_connection_id": string | null;
           "created_at": string;
           "expires_at": string;
           "id": string;
@@ -177,6 +301,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           "album_id": string;
+          "continuing_connection_id"?: string | null;
           "created_at"?: string;
           "expires_at"?: string;
           "id"?: string;
@@ -184,6 +309,7 @@ export type Database = {
         };
         Update: {
           "album_id"?: string;
+          "continuing_connection_id"?: string | null;
           "created_at"?: string;
           "expires_at"?: string;
           "id"?: string;
@@ -202,6 +328,7 @@ export type Database = {
       "videos": {
         Row: {
           "album_id": string;
+          "association_state": string;
           "caption": string;
           "created_at": string;
           "id": string;
@@ -211,6 +338,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           "album_id": string;
+          "association_state"?: string;
           "caption"?: string;
           "created_at"?: string;
           "id"?: string;
@@ -219,6 +347,7 @@ export type Database = {
         };
         Update: {
           "album_id"?: string;
+          "association_state"?: string;
           "caption"?: string;
           "created_at"?: string;
           "id"?: string;
@@ -308,17 +437,23 @@ export type Database = {
       };
     };
     Functions: {
+      "acknowledge_album_export": {
+        Args: { "p_album": string; "p_snapshot": string };
+        Returns: boolean;
+      };
       "acknowledge_upload_download": {
         Args: { "p_batch": string; "p_kind": string; "p_owner": string; "p_workflow": string };
         Returns: boolean;
       };
       "begin_account_deletion": { Args: { "p_owner": string }; Returns: undefined };
+      "begin_temporary_account_deletion": { Args: { "p_owner": string }; Returns: undefined };
       "cancel_upload_job": { Args: { "p_job": string; "p_owner": string }; Returns: boolean };
       "channel_library_context": {
         Args: { "p_owner": string; "p_workflow"?: string };
         Returns: {
           "channel_id": string;
           "channel_title": string;
+          "credential_id": string;
           "expires_at": string;
           "key_id": string;
           "refresh_cipher": string;
@@ -370,6 +505,7 @@ export type Database = {
         Args: { "p_job": string; "p_owner": string; "p_video": string; "p_workflow": string };
         Returns: string;
       };
+      "disconnect_temporary_youtube_workflows": { Args: { "p_owner": string }; Returns: undefined };
       "disconnect_youtube_workflows": { Args: { "p_owner": string }; Returns: undefined };
       "ensure_app_profile": { Args: Record<PropertyKey, never>; Returns: undefined };
       "finish_account_deletion": { Args: { "p_owner": string }; Returns: undefined };
@@ -404,6 +540,10 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      "pending_youtube_workflow": {
+        Args: { "p_owner": string; "p_workflow": string };
+        Returns: boolean;
+      };
       "prepare_upload_downloads": {
         Args: { "p_owner": string; "p_workflow": string };
         Returns: Json;
@@ -422,6 +562,10 @@ export type Database = {
           "p_visibility": string;
         };
         Returns: boolean;
+      };
+      "reject_upload_authorization": {
+        Args: { "p_owner": string; "p_workflow": string };
+        Returns: undefined;
       };
       "request_upload": {
         Args: {
@@ -452,6 +596,10 @@ export type Database = {
         };
         Returns: boolean;
       };
+      "save_album_entries": {
+        Args: { "p_album": string; "p_entries": Json; "p_revision": number };
+        Returns: number;
+      };
       "save_upload_session": {
         Args: {
           "p_cipher": string;
@@ -475,6 +623,7 @@ export type Database = {
       };
       "start_youtube_workflow": {
         Args: {
+          "p_album"?: string;
           "p_cipher": string;
           "p_hash": string;
           "p_key_id": string;
@@ -482,6 +631,112 @@ export type Database = {
           "p_workflow": string;
         };
         Returns: string;
+      };
+      "studio_album": { Args: { "p_album": string; "p_owner": string }; Returns: Json };
+      "studio_assign": {
+        Args: {
+          "p_album": string;
+          "p_connection": string;
+          "p_duration"?: number;
+          "p_entry"?: string;
+          "p_owner": string;
+          "p_processing": string;
+          "p_provider": string;
+          "p_revision"?: number;
+          "p_thumbnail"?: string;
+          "p_title": string;
+          "p_visibility": string;
+        };
+        Returns: string;
+      };
+      "studio_claim_maintenance": { Args: Record<PropertyKey, never>; Returns: Json };
+      "studio_configure_maintenance": {
+        Args: { "p_service_key": string; "p_url": string };
+        Returns: undefined;
+      };
+      "studio_connection": { Args: { "p_id"?: string; "p_owner": string }; Returns: Json };
+      "studio_consume_connection": { Args: { "p_hash": string; "p_owner": string }; Returns: Json };
+      "studio_disconnect": { Args: { "p_id"?: string; "p_owner": string }; Returns: undefined };
+      "studio_expire": { Args: Record<PropertyKey, never>; Returns: undefined };
+      "studio_maintenance_entries": {
+        Args: { "p_connection": string; "p_owner": string };
+        Returns: Json;
+      };
+      "studio_note_maintenance": {
+        Args: { "p_connection": string; "p_ok": boolean; "p_owner": string };
+        Returns: undefined;
+      };
+      "studio_operations_status": { Args: Record<PropertyKey, never>; Returns: Json };
+      "studio_pending_connection": {
+        Args: { "p_id": string; "p_owner": string };
+        Returns: boolean;
+      };
+      "studio_prepare_export": {
+        Args: { "p_album": string; "p_owner": string; "p_revision": number; "p_since": string };
+        Returns: Json;
+      };
+      "studio_prepare_upload": {
+        Args: { "p_album": string; "p_connection": string; "p_owner": string };
+        Returns: string;
+      };
+      "studio_queue_orphan_token": {
+        Args: { "p_cipher": string; "p_id": string; "p_key_id": string; "p_owner": string };
+        Returns: undefined;
+      };
+      "studio_refresh_connection": {
+        Args: { "p_channel": string; "p_id": string; "p_owner": string; "p_title": string };
+        Returns: boolean;
+      };
+      "studio_refresh_entry": {
+        Args: {
+          "p_connection": string;
+          "p_duration"?: number;
+          "p_entry": string;
+          "p_missing"?: boolean;
+          "p_owner": string;
+          "p_processing": string;
+          "p_provider": string;
+          "p_thumbnail"?: string;
+          "p_title": string;
+          "p_visibility": string;
+        };
+        Returns: boolean;
+      };
+      "studio_rotate_connection": {
+        Args: {
+          "p_cipher": string;
+          "p_id": string;
+          "p_key_id": string;
+          "p_owner": string;
+          "p_previous_cipher": string;
+        };
+        Returns: boolean;
+      };
+      "studio_sanitize_restore": { Args: { "p_ledger": Json }; Returns: undefined };
+      "studio_save_connection": {
+        Args: {
+          "p_channel": string;
+          "p_cipher": string;
+          "p_id": string;
+          "p_key_id": string;
+          "p_owner": string;
+          "p_title": string;
+        };
+        Returns: boolean;
+      };
+      "studio_start_connection": {
+        Args: {
+          "p_cipher": string;
+          "p_hash": string;
+          "p_id": string;
+          "p_key_id": string;
+          "p_owner": string;
+        };
+        Returns: undefined;
+      };
+      "studio_unassign": {
+        Args: { "p_album": string; "p_entry": string; "p_owner": string; "p_revision"?: number };
+        Returns: boolean;
       };
       "upload_delivery_context": {
         Args: { "p_owner": string; "p_workflow": string };

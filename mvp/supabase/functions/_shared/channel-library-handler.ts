@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { terminalProviderAuthorization } from "./provider-authorization.ts";
 import { requireUser } from "./auth.ts";
 import { ChannelLibrary, validVideoId } from "./channel-library.ts";
 import { type Env, runtimeConfig } from "./youtube/config.ts";
@@ -8,6 +9,7 @@ import { corsHeaders, readJson } from "./youtube/http.ts";
 
 type Connection = {
   workflow_id: string;
+  credential_id?: string;
   expires_at: string;
   channel_id: string;
   refresh_cipher: string;
@@ -78,7 +80,9 @@ export function channelLibraryHandler(env: Env, send: typeof fetch = fetch) {
       const refresh = await unseal(
         key,
         user.id,
-        `workflow:${connection.workflow_id}:refresh:${connection.key_id}`,
+        `workflow:${
+          connection.credential_id ?? connection.workflow_id
+        }:refresh:${connection.key_id}`,
         connection.refresh_cipher,
       );
       const providerSend: typeof fetch = async (url, init) => {
@@ -86,7 +90,21 @@ export function channelLibraryHandler(env: Env, send: typeof fetch = fetch) {
         if (!live || live.channel_id !== connection.channel_id) {
           throw new ActionError("channel_connection_expired", 409);
         }
-        return send(url, init);
+        const response = await send(url, init);
+        if (
+          terminalProviderAuthorization(
+            response.status,
+            response.status === 403 ? await response.clone().json().catch(() => null) : null,
+          )
+        ) {
+          const cleanup = await admin.rpc("reject_upload_authorization", {
+            p_owner: user.id,
+            p_workflow: connection.workflow_id,
+          });
+          if (cleanup.error) throw new ActionError("channel_library_unavailable", 503);
+          throw new ActionError("reconnect_youtube", 409);
+        }
+        return response;
       };
       const response = await providerSend("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -103,7 +121,7 @@ export function channelLibraryHandler(env: Env, send: typeof fetch = fetch) {
       if (!response.ok) {
         if (token.error === "invalid_grant") {
           // Erase unusable workflow capabilities without waiting for a provider revocation call.
-          const cleanup = await admin.rpc("finish_upload_workflow", {
+          const cleanup = await admin.rpc("reject_upload_authorization", {
             p_owner: user.id,
             p_workflow: connection.workflow_id,
           });
@@ -126,7 +144,9 @@ export function channelLibraryHandler(env: Env, send: typeof fetch = fetch) {
           p_cipher: await seal(
             key,
             user.id,
-            `workflow:${connection.workflow_id}:refresh:${connection.key_id}`,
+            `workflow:${
+              connection.credential_id ?? connection.workflow_id
+            }:refresh:${connection.key_id}`,
             token.refresh_token,
           ),
           p_key_id: connection.key_id,
@@ -149,7 +169,8 @@ export function channelLibraryHandler(env: Env, send: typeof fetch = fetch) {
       if (input.action === "destinations") {
         // IDs/titles come only from this owner's freshly verified channel. Never accept a URL
         // or caption from the caller, and never store this temporary download document.
-        const items = (result as { items: { id: string; title: string }[] }).items;
+        const items =
+          (result as { items: { id: string; title: string; visibility: string }[] }).items;
         return reply({
           workflowId: connection.workflow_id,
           expiresAt: new Date(Math.min(
@@ -159,7 +180,7 @@ export function channelLibraryHandler(env: Env, send: typeof fetch = fetch) {
           entries: items.map((item) => ({
             id: item.id,
             caption: item.title,
-            visibility: "unlisted",
+            visibility: item.visibility,
             qrEligible: true,
             destination: `https://www.youtube.com/watch?v=${item.id}`,
           })),

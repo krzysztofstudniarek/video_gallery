@@ -4,7 +4,12 @@ import { randomUUID } from "node:crypto";
 
 // Never print raw CLI output: it includes local backend keys.
 export const local = JSON.parse(
-  execFileSync("node_modules/.bin/supabase", ["status", "-o", "json"], {
+  execFileSync("node_modules/.bin/supabase", [
+    "status",
+    "-o",
+    "json",
+    ...(process.env.SUPABASE_WORKDIR ? ["--workdir", process.env.SUPABASE_WORKDIR] : []),
+  ], {
     stdio: ["ignore", "pipe", "pipe"],
   }).toString(),
 );

@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 const valid = {
   SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
   SUPABASE_ACCESS_TOKEN: "synthetic",
+  SUPABASE_SERVICE_ROLE_KEY: "synthetic-existing-service-role-key",
   SUPABASE_DB_PASSWORD: "synthetic",
   SUPABASE_DB_POOLER_HOST: "aws-0-eu-central-1.pooler.supabase.com",
   FRONTEND_ORIGIN: "https://example.test",

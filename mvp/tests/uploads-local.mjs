@@ -37,6 +37,10 @@ export async function checkUploads({ config, admin }) {
       });
       await checked(client.auth.signInWithPassword({ email, password }), "sign in local owner");
       await checked(client.rpc("ensure_app_profile"), "create owner profile");
+      const album = await checked(
+        client.from("albums").insert({ title: "Synthetic upload" }).select("id").single(),
+        "explicit album",
+      );
       const workflow = randomUUID();
       await checked(
         admin.rpc("start_youtube_workflow", {
@@ -45,6 +49,7 @@ export async function checkUploads({ config, admin }) {
           p_cipher: "synthetic-unused-verifier",
           p_key_id: "synthetic-unused",
           p_workflow: workflow,
+          p_album: album.id,
         }),
         "create local workflow",
       );
@@ -69,8 +74,8 @@ export async function checkUploads({ config, admin }) {
       title: "Synthetic upload",
       description: "Temporary provider input",
       caption: "Independent caption",
-      visibility: "public",
-      confirmPublic: true,
+      visibility: "unlisted",
+      confirmPublic: false,
       size: 1024,
       sha256: "a".repeat(64),
       madeForKids: false,
@@ -83,8 +88,9 @@ export async function checkUploads({ config, admin }) {
     });
     assert(noAuth.status === 401, "anonymous uploads denied");
     assert(
-      (await invoke(a.client, { ...input, confirmPublic: false })).status === 400,
-      "unconfirmed Public rejected",
+      (await invoke(a.client, { ...input, visibility: "public", confirmPublic: true })).status ===
+        400,
+      "Public rejected even with confirmation",
     );
     const created = await invoke(a.client, input);
     assert(created.status === 200 && created.body.jobId, "authenticated upload created");
@@ -126,7 +132,7 @@ export async function checkUploads({ config, admin }) {
         p_owner: a.owner,
         p_job: job,
         p_video: "synthetic91",
-        p_visibility: "public",
+        p_visibility: "unlisted",
         p_processing: "succeeded",
         p_channel: true,
         p_size: 1024,
@@ -204,10 +210,19 @@ export async function checkUploads({ config, admin }) {
       ...input,
       key: randomUUID(),
       workflowId: b.workflow,
-      visibility: "private",
+      visibility: "unlisted",
       confirmPublic: false,
     });
-    assert(privateJob.status === 200, "Private request accepted");
+    assert(
+      (await invoke(b.client, {
+        ...input,
+        workflowId: b.workflow,
+        key: randomUUID(),
+        visibility: "private",
+      })).status === 400,
+      "Private upload request rejected",
+    );
+    assert(privateJob.status === 200, "Unlisted request accepted before provider privacy changes");
     await checked(
       admin.rpc("record_upload_result", {
         p_owner: b.owner,
@@ -226,10 +241,27 @@ export async function checkUploads({ config, admin }) {
         .qrEligible === false,
       "Private upload is never QR eligible",
     );
+    assert(
+      (await invoke(b.client, { action: "downloads", workflowId: b.workflow })).status === 409,
+      "provider privacy mismatch blocks download",
+    );
+    await checked(
+      admin.rpc("record_upload_result", {
+        p_owner: b.owner,
+        p_job: privateJob.body.jobId,
+        p_video: "synthetic92",
+        p_visibility: "unlisted",
+        p_processing: "succeeded",
+        p_channel: true,
+        p_size: 1024,
+        p_duration: 1,
+      }),
+      "fresh Unlisted revalidation",
+    );
     const privateBatch = await invoke(b.client, { action: "downloads", workflowId: b.workflow });
     assert(
-      privateBatch.status === 200 && privateBatch.body.entries[0].qrEligible === false,
-      "Private export excludes QR",
+      privateBatch.status === 200 && privateBatch.body.entries[0].qrEligible,
+      "fresh verified batch",
     );
     const finish = {
       action: "finish",
@@ -237,22 +269,21 @@ export async function checkUploads({ config, admin }) {
       batchId: privateBatch.body.batchId,
       confirmSaved: true,
     };
-    assert(
-      (await invoke(b.client, finish)).status === 409,
-      "Private completion still requires links export",
-    );
-    assert(
-      (await invoke(b.client, {
-        action: "downloaded",
-        workflowId: b.workflow,
-        batchId: privateBatch.body.batchId,
-        kind: "links",
-      })).body.acknowledged,
-      "owner acknowledges offered links export",
-    );
+    assert((await invoke(b.client, finish)).status === 409, "completion requires output receipts");
+    for (const kind of ["sheet", "individual", "links"]) {
+      assert(
+        (await invoke(b.client, {
+          action: "downloaded",
+          workflowId: b.workflow,
+          batchId: privateBatch.body.batchId,
+          kind,
+        })).body.acknowledged,
+        "owner acknowledges output",
+      );
+    }
     assert(
       (await invoke(b.client, finish)).body.completed,
-      "Private workflow completes after its required export",
+      "temporary workflow completes after outputs",
     );
     const receipt = await invoke(b.client, { action: "delivery", workflowId: b.workflow });
     assert(
