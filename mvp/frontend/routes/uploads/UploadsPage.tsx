@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { useAppAccess } from "../../app/App";
 import { NavigationGuard } from "../../app/NavigationGuard";
 import { client } from "../../auth/client";
 import { onProviderStop } from "../../auth/provider-stop";
 import { directUpload, xhrTransport } from "../tools/direct-upload";
 import { fileDuration, fileFingerprint, uploadCall, type UploadStatus } from "./upload-client";
-import { VisibilitySelector } from "./VisibilitySelector";
 
 type Connection = {
   connected: boolean;
@@ -17,6 +16,8 @@ type Connection = {
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 function Uploads({ owner }: { owner: string }) {
   const { jobId } = useParams(), navigate = useNavigate();
+  const [query] = useSearchParams();
+  const albumId = query.get("album");
   const [connection, setConnection] = useState<Connection | null>(null);
   const [status, setStatus] = useState<UploadStatus | null>(null);
   const [jobs, setJobs] = useState<{ id: string }[]>([]);
@@ -37,17 +38,32 @@ function Uploads({ owner }: { owner: string }) {
   const fileHandoff = useRef<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void client.functions.invoke("youtube", {
-      body: { action: "connection" },
+    void client.functions.invoke(albumId ? "studio" : "youtube", {
+      body: albumId ? { action: "connection" } : { action: "connection" },
       signal: controller.signal,
     }).then(async ({ data, error }) => {
       if (error) throw new Error("Could not check your YouTube connection.");
       if (controller.signal.aborted) return;
-      setConnection(data);
-      if (data.workflowId) {
+      let workflowId = data.workflowId ?? null;
+      if (albumId) {
+        if (!uuid.test(albumId)) throw new Error("Invalid album.");
+        const prepared = data.connected
+          ? await client.functions.invoke("studio", {
+            body: { action: "prepare_upload", albumId },
+            signal: controller.signal,
+          })
+          : null;
+        if (prepared?.error || prepared?.data?.error) {
+          throw new Error("Could not prepare this album upload.");
+        }
+        workflowId = prepared?.data?.workflowId ?? null;
+        const next = { ...data, workflowId, expiresAt: null };
+        if (!controller.signal.aborted) setConnection(next);
+      } else setConnection(data);
+      if (workflowId) {
         const rows = await client.from("upload_jobs").select("id").eq(
           "workflow_id",
-          data.workflowId,
+          workflowId,
         ).order("created_at").abortSignal(controller.signal);
         if (rows.error) throw new Error("Could not load upload jobs.");
         if (!controller.signal.aborted) setJobs(rows.data);
@@ -62,9 +78,9 @@ function Uploads({ owner }: { owner: string }) {
       request.current?.abort();
       active.current = false;
     };
-  }, [owner]);
+  }, [owner, albumId]);
   useEffect(() => {
-    if (preparedJob) void navigate(`/uploads/${preparedJob}`);
+    if (preparedJob) void navigate(`/uploads/${preparedJob}${albumId ? `?album=${albumId}` : ""}`);
   }, [preparedJob, navigate]);
   useEffect(() => {
     request.current?.abort();
@@ -307,13 +323,16 @@ function Uploads({ owner }: { owner: string }) {
         message="Leaving pauses this upload and clears unsaved inputs. Return to this job and choose the original file to resume. Any uploaded video remains in YouTube."
       />
       <p>
-        Up to 1 GiB and ten minutes per video; ten jobs per workflow. Video bytes go directly to
-        YouTube. Uploading never deletes videos from your channel.
+        Uploaded as Unlisted. Anyone with the link or printed code can watch and share. Up to 1 GiB
+        and ten minutes per video; up to ten files per batch. Video bytes go directly to YouTube.
+        Uploading never deletes videos from your channel.
       </p>
       {!connection ? <p>Checking your connection…</p> : !connection.connected
         ? (
           <p>
-            <Link to="/account">Connect YouTube</Link> before preparing an upload.
+            {albumId
+              ? <Link to={`/albums/${albumId}/assign`}>Connect YouTube from Add videos</Link>
+              : <Link to="/account">Connect YouTube</Link>} before preparing an upload.
           </p>
         )
         : null}
@@ -354,7 +373,7 @@ function Uploads({ owner }: { owner: string }) {
               onChange={(e) => setCaption(e.target.value)}
             />
           </label>
-          <VisibilitySelector />
+          <p>Visibility: Unlisted (required)</p>
           <label>
             Is this video made for children?{" "}
             <select
@@ -391,11 +410,9 @@ function Uploads({ owner }: { owner: string }) {
           {pending.current ? "Retry saving this job" : "Prepare upload"}
         </button>
       )}
-      {status?.state === "completed" && (
+      {status?.state === "completed" && albumId && (
         <p>
-          <Link to={`/workflows/${status.workflowId}/print`}>
-            Verify and download this workflow
-          </Link>
+          <Link to={`/albums/${albumId}/assign`}>Return to this album</Link>
         </p>
       )}
       {status?.state === "cancelled" && (
@@ -419,11 +436,11 @@ function Uploads({ owner }: { owner: string }) {
           )}
           {status.state === "completed" && (
             <p>
-              {status.requestedVisibility === "private"
-                ? "Private upload completed. Private videos cannot be used for QR codes."
-                : status.qrEligible
-                ? "Verified for QR downloads. Open the workflow to prepare and save your files."
-                : "Upload processing and visibility verified. Open the workflow to prepare QR files."}
+              {albumId
+                ? status.qrEligible
+                  ? "Upload verified and assigned to this album."
+                  : "Upload completed. YouTube is still processing the video before it can be printed."
+                : "Upload processing and visibility verified."}
             </p>
           )}
           {["queued", "transferring"].includes(status.state) && (
@@ -473,7 +490,9 @@ function Uploads({ owner }: { owner: string }) {
       <p role="status">{message}</p>
       {jobId && (
         <p>
-          <Link to="/uploads">Prepare another video</Link> · <Link to="/videos">Your videos</Link>
+          <Link to={albumId ? `/uploads?album=${albumId}` : "/uploads"}>Prepare another video</Link>
+          {" "}
+          · <Link to={albumId ? `/albums/${albumId}/assign` : "/albums"}>Return to album</Link>
         </p>
       )}
       {!jobId && jobs.length > 0 && (
@@ -482,7 +501,9 @@ function Uploads({ owner }: { owner: string }) {
           <ul>
             {jobs.map((job, index) => (
               <li key={job.id}>
-                <Link to={`/uploads/${job.id}`}>Upload {index + 1}</Link>
+                <Link to={`/uploads/${job.id}${albumId ? `?album=${albumId}` : ""}`}>
+                  Upload {index + 1}
+                </Link>
               </li>
             ))}
           </ul>
@@ -493,5 +514,10 @@ function Uploads({ owner }: { owner: string }) {
 }
 export function UploadsPage() {
   const { owner, canAccess } = useAppAccess();
-  return owner && canAccess ? <Uploads key={owner} owner={owner} /> : null;
+  const [query] = useSearchParams();
+  return !query.has("album")
+    ? <Navigate to="/albums" replace />
+    : owner && canAccess
+    ? <Uploads key={`${owner}:${query.get("album")}`} owner={owner} />
+    : null;
 }
