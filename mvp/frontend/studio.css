@@ -571,15 +571,36 @@ a {
   color: var(--text);
   font-size: 24px;
 }
+.picker-list {
+  max-height: min(45vh,440px);
+  overflow: auto;
+}
 .picker-row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 20px minmax(0,1fr);
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  margin: 0 !important;
   padding: 12px 0;
   border-top: 1px solid var(--border);
+  cursor: pointer;
+  font-weight: 400 !important;
 }
-.picker-row p {
+.picker-row input[type="checkbox"] {
+  width: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.picker-video {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.picker-video strong {
+  display: block;
+}
+.picker-video p {
   margin: 2px 0;
   color: var(--muted);
   font-size: 13px;

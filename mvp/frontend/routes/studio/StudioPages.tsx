@@ -370,6 +370,7 @@ export function AlbumPage() {
   >(null);
   const [picker, setPicker] = useState(false),
     [channelRows, setChannelRows] = useState<ChannelVideo[]>([]),
+    [selectedVideoIds, setSelectedVideoIds] = useState<string[]>([]),
     [channelNext, setChannelNext] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -499,6 +500,7 @@ export function AlbumPage() {
   async function openPicker() {
     setBusy(true);
     setMessage("");
+    setSelectedVideoIds([]);
     setPicker(true);
     try {
       const c = await studio({ action: "connection" });
@@ -526,24 +528,36 @@ export function AlbumPage() {
       setBusy(false);
     }
   }
-  async function assign(providerVideoId: string) {
-    if (!album) return;
+  async function assignSelected() {
+    if (!album || !selectedVideoIds.length) return;
     setSnapshot(null);
     setBusy(true);
     setMessage("");
+    let revision = album.revision;
+    let assigned = 0;
     try {
-      await studio({
-        action: reassignEntryId ? "reassign" : "assign",
-        albumId: album.id,
-        providerVideoId,
-        revision: album.revision,
-        ...(reassignEntryId ? { entryId: reassignEntryId } : {}),
-      });
+      for (const providerVideoId of selectedVideoIds) {
+        await studio({
+          action: reassignEntryId ? "reassign" : "assign",
+          albumId: album.id,
+          providerVideoId,
+          revision,
+          ...(reassignEntryId ? { entryId: reassignEntryId } : {}),
+        });
+        assigned++;
+        const latest = await studio({ action: "album", albumId: album.id });
+        revision = latest.revision;
+      }
       await load();
-      setReassignEntryId(null);
       setPicker(false);
+      setReassignEntryId(null);
+      setSelectedVideoIds([]);
     } catch (e) {
-      setMessage(friendly(e));
+      await load();
+      const problem = friendly(e);
+      setMessage(
+        assigned ? `Added ${assigned} video${assigned === 1 ? "" : "s"}. ${problem}` : problem,
+      );
     } finally {
       setBusy(false);
     }
@@ -1094,6 +1108,7 @@ export function AlbumPage() {
           onClose={() => {
             setPicker(false);
             setReassignEntryId(null);
+            setSelectedVideoIds([]);
           }}
         >
           <button
@@ -1102,6 +1117,7 @@ export function AlbumPage() {
             onClick={() => {
               setPicker(false);
               setReassignEntryId(null);
+              setSelectedVideoIds([]);
             }}
             aria-label="Close"
           >
@@ -1137,23 +1153,47 @@ export function AlbumPage() {
                 </div>
                 {channelRows.length === 0
                   ? <p>No Public or Unlisted videos found.</p>
-                  : channelRows.map((v) => (
-                    <article className="picker-row" key={v.id}>
-                      <div>
-                        <strong>{v.title}</strong>
-                        <p>
-                          {v.visibility} · {v.processing ?? (v.processed ? "Ready" : "Processing")}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy || !v.processed}
-                        onClick={() => void assign(v.id)}
-                      >
-                        {reassignEntryId ? "Replace video" : "Assign"}
-                      </button>
-                    </article>
-                  ))}
+                  : (
+                    <div className="picker-list">
+                      {channelRows.map((v) => (
+                        <label className="picker-row" key={v.id}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${v.title}`}
+                            checked={selectedVideoIds.includes(v.id)}
+                            disabled={busy || !v.processed ||
+                              Boolean(
+                                reassignEntryId && selectedVideoIds.some((id) => id !== v.id),
+                              )}
+                            onChange={(event) =>
+                              setSelectedVideoIds((selected) =>
+                                event.target.checked
+                                  ? [...selected, v.id]
+                                  : selected.filter((id) => id !== v.id)
+                              )}
+                          />
+                          <div className="picker-video">
+                            <strong>{v.title}</strong>
+                            <p>
+                              {v.visibility} ·{" "}
+                              {v.processing ?? (v.processed ? "Ready" : "Processing")}
+                            </p>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                {selectedVideoIds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void assignSelected()}
+                  >
+                    {reassignEntryId
+                      ? "Replace video"
+                      : `Assign ${selectedVideoIds.length} selected`}
+                  </button>
+                )}
                 {channelNext && (
                   <button
                     type="button"
