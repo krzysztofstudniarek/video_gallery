@@ -134,7 +134,8 @@ export function AlbumsPage() {
   const owner = useOwner(), navigate = useNavigate();
   const [albums, setAlbums] = useState<Album[]>([]), [loading, setLoading] = useState(true);
   const [error, setError] = useState(""),
-    [creating, setCreating] = useState(false),
+    [createDialogOpen, setCreateDialogOpen] = useState(false),
+    [saving, setSaving] = useState(false),
     [title, setTitle] = useState("");
   const [clientName, setClientName] = useState(""), [date, setDate] = useState("");
   const refresh = () => {
@@ -159,7 +160,7 @@ export function AlbumsPage() {
   }, [owner]);
   async function create() {
     if (!owner || !title.trim()) return;
-    setCreating(true);
+    setSaving(true);
     setError("");
     const { data, error } = await client.from("albums").insert({
       owner_id: owner,
@@ -167,7 +168,7 @@ export function AlbumsPage() {
       client_name: clientName.trim(),
       event_date: date || null,
     }).select("id").single();
-    setCreating(false);
+    setSaving(false);
     if (error || !data) {
       setError(
         error?.code === "23514"
@@ -185,7 +186,7 @@ export function AlbumsPage() {
           <p className="eyebrow">YOUR WORKSPACE</p>
           <h1>Albums</h1>
         </div>
-        <button type="button" onClick={() => setCreating(true)}>Create album</button>
+        <button type="button" onClick={() => setCreateDialogOpen(true)}>Create album</button>
       </header>
       {error && <p role="alert">{error}</p>}
       {loading ? <p role="status">Loading albums…</p> : albums.length === 0
@@ -193,16 +194,19 @@ export function AlbumsPage() {
           <div className="empty">
             <h2>Start with an album</h2>
             <p>Create a client album to organize videos and prepare printed QR labels.</p>
-            <button type="button" onClick={() => setCreating(true)}>Create album</button>
+            <button type="button" onClick={() => setCreateDialogOpen(true)}>Create album</button>
           </div>
         )
         : <div className="album-list">{albums.map((a) => <AlbumTile key={a.id} album={a} />)}</div>}
-      {creating && (
-        <StudioDialog labelledBy="create-title" onClose={() => setCreating(false)}>
+      {createDialogOpen && (
+        <StudioDialog
+          labelledBy="create-title"
+          onClose={() => setCreateDialogOpen(false)}
+        >
           <button
             type="button"
             className="modal-close"
-            onClick={() => setCreating(false)}
+            onClick={() => setCreateDialogOpen(false)}
             aria-label="Close"
           >
             ×
@@ -232,12 +236,12 @@ export function AlbumsPage() {
           </label>
           {error && <p role="alert">{error}</p>}
           <div className="actions">
-            <button type="button" className="quiet" onClick={() => setCreating(false)}>
+            <button type="button" className="quiet" onClick={() => setCreateDialogOpen(false)}>
               Cancel
             </button>
             <button
               type="button"
-              disabled={creating || !title.trim()}
+              disabled={saving || !title.trim()}
               onClick={() => void create()}
             >
               Save album
