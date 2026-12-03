@@ -25,7 +25,6 @@ export function App() {
   const matches = useMatches();
   const screen = matches.at(-1)!;
   const title = (screen.handle as { title: string }).title;
-  const known = screen.id !== "not-found";
   const [session, setSession] = useState<Session | null>(null);
   const currentSession = useRef<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,13 +38,25 @@ export function App() {
     return notice;
   });
   const [connection, setConnection] = useState("Checking backend connection…");
+  const [theme, setTheme] = useState(() => localStorage.getItem("videoalbum.theme") ?? "light");
+  useEffect(() => {
+    localStorage.setItem("videoalbum.theme", theme);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
 
   useLayoutEffect(() => {
     // Same-document hash/history changes do not rerun the bootstrap module. Scrub them too,
     // without treating navigation as another OAuth exchange.
-    if (routeLocation.search || routeLocation.hash) {
+    const safeAlbumQuery =
+      /^\/uploads(?:\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?$/i.test(path) &&
+      /^\?album=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(routeLocation.search);
+    if ((routeLocation.search && !safeAlbumQuery) || routeLocation.hash) {
       setMessage("Google sign-in did not complete. Please try again.");
-      void navigate(path, { replace: true, state: null });
+      void navigate(safeAlbumQuery ? `${path}${routeLocation.search}` : path, {
+        replace: true,
+        state: null,
+      });
     }
   }, [routeLocation.search, routeLocation.hash, path, navigate]);
 
@@ -200,76 +211,127 @@ export function App() {
   const owned = account?.owner === session?.user.id ? account : null;
   useEffect(() => {
     document.title = `${title} | VideoAlbum`;
-    heading.current?.focus();
+    const routeHeading = document.querySelector<HTMLElement>(".content h1, .content h2");
+    const target = routeHeading ?? heading.current;
+    if (target) {
+      target.tabIndex = -1;
+      target.focus();
+    }
     setConfirmDelete(false);
   }, [path, title]);
+  if (loading) {
+    return (
+      <main className="auth-page">
+        <p role="status">Restoring your sign-in…</p>
+      </main>
+    );
+  }
+  if (!session) {
+    return (
+      <main className="auth-page">
+        <div className="auth-card">
+          <a className="brand" href="/">VideoAlbum</a>
+          <h1 ref={heading} tabIndex={-1}>Prepare a photo album with video QR labels</h1>
+          <p>
+            Organize your client’s videos, design labels and prepare print-ready codes in one place.
+          </p>
+          {message && <p role="status">{message}</p>}
+          <button
+            className="google-button"
+            type="button"
+            disabled={busy}
+            onClick={() => void signIn()}
+          >
+            Continue with Google
+          </button>
+          <p className="muted">
+            Google sign-in is separate from YouTube access. We request YouTube permission only when
+            you choose to connect a channel.
+          </p>
+        </div>
+      </main>
+    );
+  }
   return (
-    <main>
-      <h1 ref={heading} tabIndex={-1}>VideoAlbum</h1>
-      <nav aria-label="Main navigation">
-        <NavLink to="/" end>Home</NavLink>
-        {" · "}
-        <NavLink to="/videos">Your videos</NavLink>
-        {" · "}
-        <NavLink to="/account">Account</NavLink>
-      </nav>
-      <p>Turn videos in your own YouTube channel into printed QR codes for your photo albums.</p>
-      <p id="connection" role="status">{connection}</p>
-      <p role="status">{message}</p>
-      {!known ? <Outlet /> : loading ? <p>Restoring your sign-in…</p> : session
-        ? (
-          <>
-            {owned && <p>Signed in as {owned.email ?? "a Google account"}.</p>}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                stopProviderWork();
-                setLocked(true);
-                setBusy(true);
-                void leaveAccount("Signed out of this browser.");
-              }}
+    <div className="app-shell">
+      <header className="topbar">
+        <Link className="brand" to="/albums">VideoAlbum</Link>
+        <div className="top-actions">
+          <label className="theme-select">
+            <span>Appearance</span>
+            <select
+              aria-label="Appearance"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value)}
             >
-              Sign out
-            </button>
-            {!owned && <p>Verifying account access…</p>}
-            {owned && (owned.deleting || locked) && path !== "/account" && (
-              <p>
-                Account access is blocked.{" "}
-                <Link to="/account">Open Account to retry deletion or sign out.</Link>
-              </p>
-            )}
-            <PrintDrafts key={`${owned?.owner}:${!!owned && !owned.deleting && !locked}`}>
-              <Outlet
-                context={{
-                  owner: owned?.owner ?? null,
-                  canAccess: !!owned && !owned.deleting && !locked,
-                  accountAvailable: !!owned || locked,
-                  confirmDelete,
-                  setConfirmDelete,
-                  busy,
-                  retryDelete: !!owned?.deleting || locked,
-                  onDelete: deleteAccount,
-                } satisfies AppAccess}
-              />
-            </PrintDrafts>
-          </>
-        )
-        : (
-          <>
-            <p>Sign in with Google. Connecting YouTube for uploads is a separate step.</p>
-            <button type="button" disabled={busy} onClick={() => void signIn()}>
-              Sign in with Google
-            </button>
-            <p>You will stay signed in when you reopen this browser. Sign out on shared devices.</p>
-          </>
-        )}
-    </main>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">System</option>
+            </select>
+          </label>
+          <details className="account-menu">
+            <summary>{owned?.email ?? "Account"}</summary>
+            <div>
+              <Link to="/account">Settings</Link>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  stopProviderWork();
+                  setLocked(true);
+                  setBusy(true);
+                  void leaveAccount("Signed out of this browser.");
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          </details>
+        </div>
+      </header>
+      <div className="workspace">
+        <aside className="sidebar">
+          <nav aria-label="Workspace">
+            <NavLink to="/albums">Albums</NavLink>
+            <NavLink to="/account">Settings</NavLink>
+            <Link to="/print-guide">Print guide</Link>
+          </nav>
+          <p className="connection-indicator">
+            <i /> {connection}
+          </p>
+        </aside>
+        <div className="content">
+          <p role="status" className="global-message">{message}</p>
+          {owned && (owned.deleting || locked) && path !== "/account" && (
+            <p className="notice">
+              Account access is blocked.{" "}
+              <Link to="/account">Open Settings to retry deletion or sign out.</Link>
+            </p>
+          )}
+          <PrintDrafts key={`${owned?.owner}:${!!owned && !owned.deleting && !locked}`}>
+            <Outlet
+              context={{
+                owner: owned?.owner ?? null,
+                email: owned?.email ?? null,
+                canAccess: !!owned && !owned.deleting && !locked,
+                accountAvailable: !!owned || locked,
+                confirmDelete,
+                setConfirmDelete,
+                busy,
+                retryDelete: !!owned?.deleting || locked,
+                onDelete: deleteAccount,
+              } satisfies AppAccess}
+            />
+          </PrintDrafts>
+        </div>
+      </div>
+    </div>
   );
 }
 
 type AppAccess = {
   owner: string | null;
+  email: string | null;
   canAccess: boolean;
   accountAvailable: boolean;
   confirmDelete: boolean;

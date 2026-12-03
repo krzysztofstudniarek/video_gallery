@@ -3,10 +3,12 @@
 This is the active Supabase-native workspace, built on the validated issue #1 compatibility spike
 and issue #2 tooling. Issue #3 adds the [production schema/security contract](DATABASE.md), SQL/RLS
 tests and direct Data API bypass checks. Issue #5 adds the [minimal video list and QR selection](VIDEOS.md).
-Uploads connect in #15 and QR downloads in #7. Historical probe tools are available at `/tools` (`?tools=1` remains a legacy shortcut).
-The compatibility list includes existing Public/Unlisted channel videos through the temporary
-channel-library API. [Persistent album backend #48](ALBUM-STUDIO.md) adds saved assignments, continuing
-consent and repeatable exports; #49 delivers the production studio UI.
+Uploads connect in #15 and QR downloads in #7. Historical probe code remains for compatibility but is not part of the production navigation.
+The production frontend follows **Create Album → Assign Videos → Design Labels → Review & Export**.
+Album details, assignments, captions/order and print settings persist through the [#48 studio backend](ALBUM-STUDIO.md).
+Uploads are Unlisted only; existing Public and Unlisted channel videos can be assigned. Export prepares
+fresh provider verification and leaves the album editable. `/videos`, `/tools` and legacy workflow
+print bookmarks redirect to Albums; upload screens require an explicit album context.
 Earlier `backend/` Python Workers files and the 2017 app remain reference only. Python, FastAPI and
 Workers are not dependencies of the new MVP or its CI.
 
@@ -41,18 +43,14 @@ folder names do not create routes automatically.
 frontend/
 ├── main.tsx                       # React startup
 ├── app/
-│   ├── App.tsx                    # Shared navigation, session and account access
+│   ├── App.tsx                    # Authenticated studio shell and account access
 │   ├── router.tsx                 # Route declarations and page titles
 │   └── NavigationGuard.tsx        # Unsaved-work navigation warning
 ├── routes/
-│   ├── home/HomePage.tsx          # /
-│   ├── videos/                   # /videos
-│   │   ├── VideosPage.tsx
-│   │   ├── video-library.ts
-│   │   ├── channel-library.ts
-│   │   └── video-selection.ts
-│   ├── account/AccountPage.tsx    # /account
-│   ├── tools/                    # /tools (validation only)
+│   ├── studio/StudioPages.tsx     # /albums and /albums/:albumId/:step
+│   ├── uploads/                  # /uploads?album=:albumId
+│   ├── account/AccountPage.tsx    # /account settings, connection and deletion
+│   ├── tools/                    # legacy upload transfer implementation
 │   │   ├── ToolsPage.tsx
 │   │   ├── probe.ts
 │   │   └── direct-upload.ts
@@ -65,8 +63,9 @@ frontend/
 ```
 
 Keep screen-specific code beside its page. `App` stays mounted across child routes and supplies
-verified access through its outlet context; video selections and tools mount only for that owner.
-Keep tests in the existing test directories. Add future route folders when their screens are built.
+verified access through its outlet context. Album API requests use the documented `studio` function
+and ordinary owner CRUD uses RLS. Keep future route additions bookmarkable and preserve OAuth return
+context through the allowlisted routing policy.
 
 ## Workspace and pull request checks
 
@@ -329,10 +328,11 @@ is validated; this is not a production-readiness or durable printed-link availab
 
 ## Browser-history routing
 
-The routing implementation uses `/` for Home with navigation links, `/videos` for the existing
-video list, `/account` for account/deletion controls and `/tools` for historical validation tools.
-Existing `?tools=1` links still open the tools screen. Bookmark/reload and Back/Forward use the
-shared router; login returns through the exact root callback to a validated one-use internal path.
+The production routing implementation uses `/albums` and `/albums/:albumId/{assign,design,review}`;
+`/account` holds settings and deletion controls. Upload entry is tied to an explicit album query.
+Legacy `/videos`, `/tools` and workflow print bookmarks redirect to Albums. Bookmark/reload and
+Back/Forward use the shared router; login and YouTube consent return through the root callback to a
+validated one-use internal path.
 See [the routing contract](../docs/ROUTING.md).
 
 For synthetic built-frontend checks without Supabase or Docker, run `npm run test:routing` after
@@ -346,10 +346,10 @@ behavior and are not live Google/YouTube or RLS evidence. Hosted staging health/
 API boundaries are checked separately. Database-reset and fixture-deletion scripts continue to
 target disposable CI/local resources only, never the hosted staging project.
 
-## Workflow YouTube connection (#14)
+## Historical workflow YouTube connection (#14)
 
-Account now starts workflow-scoped YouTube consent and shows the destination channel.
-Your videos uses those same temporary credentials for existing Unlisted discovery.
+The historical workflow connection remains for old in-flight jobs. The production studio uses
+continuing consent through the `studio` API contract and connects from the selected album or Settings.
 See [workflow authorization, key rotation and approval evidence](YOUTUBE-WORKFLOWS.md)
 for configuration, disconnect/expiry behavior, the #15 visibility contract and remaining live checks.
 

@@ -58,7 +58,7 @@ export const initialized = (async () => {
   const session = result.data.session;
   const destination = callback.flow
     ? consumeReturn(sessionStorage, callback.flow, session?.user.id) ??
-      (callback.flow === "youtube" && session ? "/tools" : "/")
+      (callback.flow === "youtube" && session ? "/albums" : "/")
     : null;
   let callbackMessage = "";
   if (callback.flow === "youtube") {
@@ -68,9 +68,10 @@ export const initialized = (async () => {
     else if (callback.denied) {
       callbackMessage = "YouTube consent was declined. No upload was started.";
     } else {
-      const { error } = await client.functions.invoke("youtube", {
-        body: { action: "complete", code: callback.code, state: callback.state },
-      });
+      const { error } = await client.functions.invoke(
+        callback.state?.startsWith("s_") ? "studio" : "youtube",
+        { body: { action: "complete", code: callback.code, state: callback.state } },
+      );
       callbackMessage = error
         ? "YouTube authorization could not be completed. Connect again."
         : "YouTube consent saved. Confirm the destination channel before uploading.";
