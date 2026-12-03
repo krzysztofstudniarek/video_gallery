@@ -133,6 +133,7 @@ function useAlbumCount(id: string) {
 export function AlbumsPage() {
   const owner = useOwner(), navigate = useNavigate();
   const [albums, setAlbums] = useState<Album[]>([]), [loading, setLoading] = useState(true);
+  const [youtubeConnected, setYoutubeConnected] = useState<boolean | null>(null);
   const [error, setError] = useState(""),
     [createDialogOpen, setCreateDialogOpen] = useState(false),
     [saving, setSaving] = useState(false),
@@ -157,6 +158,19 @@ export function AlbumsPage() {
   };
   useEffect(() => {
     refresh();
+  }, [owner]);
+  useEffect(() => {
+    if (!owner) {
+      setYoutubeConnected(null);
+      return;
+    }
+    const controller = new AbortController();
+    void studio({ action: "connection" }, controller.signal).then(
+      (connection) => setYoutubeConnected(connection.connected === true),
+    ).catch(() => {
+      if (!controller.signal.aborted) setYoutubeConnected(null);
+    });
+    return () => controller.abort();
   }, [owner]);
   async function create() {
     if (!owner || !title.trim()) return;
@@ -188,6 +202,17 @@ export function AlbumsPage() {
         </div>
         <button type="button" onClick={() => setCreateDialogOpen(true)}>Create album</button>
       </header>
+      {youtubeConnected === false && (
+        <aside className="youtube-warning" role="alert">
+          <div>
+            <h2>YouTube account not connected</h2>
+            <p>
+              Connect your YouTube account in Settings to upload videos and prepare album labels.
+            </p>
+          </div>
+          <Link className="button" to="/account">Go to Settings</Link>
+        </aside>
+      )}
       {error && <p role="alert">{error}</p>}
       {loading ? <p role="status">Loading albums…</p> : albums.length === 0
         ? (
