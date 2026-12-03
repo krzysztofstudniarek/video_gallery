@@ -115,6 +115,17 @@ function AlbumTile({ album }: { album: Album }) {
     </article>
   );
 }
+function YouTubeWarning() {
+  return (
+    <aside className="youtube-warning" role="alert">
+      <div>
+        <h2>YouTube account not connected</h2>
+        <p>Connect your YouTube account in Settings to upload videos and prepare album labels.</p>
+      </div>
+      <Link className="button" to="/account">Go to Settings</Link>
+    </aside>
+  );
+}
 function useAlbumCount(id: string) {
   const [data, setData] = useState<number>();
   useEffect(() => {
@@ -202,17 +213,7 @@ export function AlbumsPage() {
         </div>
         <button type="button" onClick={() => setCreateDialogOpen(true)}>Create album</button>
       </header>
-      {youtubeConnected === false && (
-        <aside className="youtube-warning" role="alert">
-          <div>
-            <h2>YouTube account not connected</h2>
-            <p>
-              Connect your YouTube account in Settings to upload videos and prepare album labels.
-            </p>
-          </div>
-          <Link className="button" to="/account">Go to Settings</Link>
-        </aside>
-      )}
+      {youtubeConnected === false && <YouTubeWarning />}
       {error && <p role="alert">{error}</p>}
       {loading ? <p role="status">Loading albums…</p> : albums.length === 0
         ? (
@@ -656,6 +657,7 @@ export function AlbumPage() {
           </Link>
         ))}
       </nav>
+      {step === "assign" && connection?.connected === false && <YouTubeWarning />}
       {message && <p role="status" className="notice">{message}</p>}
       {step === "details" && (
         <section className="panel form-panel">
@@ -716,9 +718,6 @@ export function AlbumPage() {
               Add videos
             </button>
           </div>
-          {!connection?.connected && (
-            <p className="muted">Connect YouTube from Add videos to select channel videos.</p>
-          )}
           {entries.length === 0
             ? (
               <div className="empty compact">
