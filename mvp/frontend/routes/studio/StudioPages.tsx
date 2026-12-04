@@ -1010,6 +1010,7 @@ export function AlbumPage() {
                 <div className="export-actions">
                   <button
                     type="button"
+                    disabled={snapshot.entries.length === 0}
                     onClick={() => {
                       globalThis.print();
                       void acknowledge();
@@ -1020,28 +1021,17 @@ export function AlbumPage() {
                   <button
                     type="button"
                     className="secondary"
-                    onClick={() =>
+                    disabled={snapshot.entries.length === 0}
+                    onClick={() => {
                       downloadFile(
-                        `${album.title.replace(/[^a-z0-9]+/gi, "-")}-captions-and-links.json`,
-                        JSON.stringify(
-                          {
-                            schema: "videoalbum.captions-and-links",
-                            version: 1,
-                            albumTitle: album.title,
-                            settings: snapshot.settings,
-                            entries: snapshot.entries?.map((e) => ({
-                              caption: e.caption,
-                              visibility: e.visibility,
-                              youtubeWatchUrl: e.destination,
-                            })),
-                          },
-                          null,
-                          2,
-                        ) + "\n",
-                        "application/json",
-                      )}
+                        `${album.title.replace(/[^a-z0-9]+/gi, "-")}-labels.svg`,
+                        allLabelsSvg(album.title, snapshot.entries, snapshot.settings),
+                        "image/svg+xml",
+                      );
+                      void acknowledge();
+                    }}
                   >
-                    Download captions & links (JSON)
+                    Download all labels (SVG)
                   </button>
                 </div>
                 <div
@@ -1054,47 +1044,24 @@ export function AlbumPage() {
                   <div className="print-label-grid">
                     {snapshot.entries.map((e) => (
                       <article className="print-label" key={e.id}>
-                        <img
-                          alt={`QR code for ${e.caption || "video"}`}
-                          src={`data:image/svg+xml;charset=utf-8,${
-                            encodeURIComponent(
-                              labelSvg(
-                                e.destination,
-                                e.caption,
-                                snapshot.settings?.qrSizeMm ?? album.qr_size_mm,
-                                snapshot.settings?.preset ?? album.qr_preset_id,
-                                snapshot.settings?.printCaptions ?? album.print_captions,
-                              ),
-                            )
-                          }`}
-                        />
+                        <div
+                          className="print-label-art"
+                          role="img"
+                          aria-label={`QR code for ${e.caption || "video"}`}
+                        >
+                          <LabelArtwork
+                            destination={e.destination}
+                            caption={e.caption}
+                            mm={snapshot.settings?.qrSizeMm ?? album.qr_size_mm}
+                            preset={snapshot.settings?.preset ?? album.qr_preset_id}
+                            showCaption={snapshot.settings?.printCaptions ?? album.print_captions}
+                          />
+                        </div>
                       </article>
                     ))}
                   </div>
                 </div>
-                {snapshot.entries.map((e) => (
-                  <div className="export-item" key={e.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        downloadFile(
-                          `video-${e.id}.svg`,
-                          labelSvg(
-                            e.destination,
-                            e.caption,
-                            snapshot.settings?.qrSizeMm ?? album.qr_size_mm,
-                            snapshot.settings?.preset ?? album.qr_preset_id,
-                            snapshot.settings?.printCaptions ?? album.print_captions,
-                          ),
-                          "image/svg+xml",
-                        );
-                        void acknowledge();
-                      }}
-                    >
-                      Download SVG · {e.caption || "Video"}
-                    </button>
-                  </div>
-                ))}
+                <p className="muted">The SVG contains all printable QR labels in this export.</p>
                 <p className="muted">
                   The album remains saved and editable. Previously printed codes do not change.
                 </p>
@@ -1221,6 +1188,73 @@ export function AlbumPage() {
     </section>
   );
 }
+function captionLines(caption: string, mm: number, fontSize: number) {
+  const charsPerLine = Math.max(10, Math.floor(mm / (fontSize * 0.55)));
+  const words = caption.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    if (word.length > charsPerLine) {
+      if (line) lines.push(line);
+      line = "";
+      for (let i = 0; i < word.length; i += charsPerLine) {
+        lines.push(word.slice(i, i + charsPerLine));
+      }
+    } else if ((line ? line.length + 1 : 0) + word.length > charsPerLine) {
+      lines.push(line);
+      line = word;
+    } else line += `${line ? " " : ""}${word}`;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function LabelArtwork(
+  { destination, caption, mm, preset, showCaption }: {
+    destination: string;
+    caption: string;
+    mm: number;
+    preset: number;
+    showCaption: boolean;
+  },
+) {
+  const qr = QRCode.create(destination, { errorCorrectionLevel: "M" });
+  const side = qr.modules.size + 8;
+  let path = "";
+  for (let y = 0; y < qr.modules.size; y++) {
+    for (let x = 0; x < qr.modules.size; x++) {
+      if (qr.modules.get(y, x)) path += `M${x + 4} ${y + 4}h1v1h-1z`;
+    }
+  }
+  const fontSize = Math.min(2.5, Math.max(1.2, mm * 0.05)), lineHeight = fontSize * 1.2;
+  const lines = showCaption ? captionLines(caption, mm, fontSize) : [];
+  const height = mm + (showCaption ? Math.max(8, lines.length * lineHeight + fontSize * 1.5) : 0);
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={`${mm}mm`}
+      height={`${height}mm`}
+      viewBox={`0 0 ${mm} ${height}`}
+    >
+      <rect width={mm} height={height} fill="white" />
+      <svg x="0" y="0" width={mm} height={mm} viewBox={`0 0 ${side} ${side}`}>
+        <rect width={side} height={side} fill="white" />
+        <path d={path} fill={ink[preset - 1] ?? ink[0]} shapeRendering="crispEdges" />
+      </svg>
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={mm / 2}
+          y={mm + fontSize + i * lineHeight}
+          textAnchor="middle"
+          fontFamily="sans-serif"
+          fontSize={fontSize}
+        >
+          {line}
+        </text>
+      ))}
+    </svg>
+  );
+}
 function labelSvg(
   destination: string,
   caption: string,
@@ -1237,27 +1271,7 @@ function labelSvg(
     }
   }
   const fontSize = Math.min(2.5, Math.max(1.2, mm * 0.05)), lineHeight = fontSize * 1.2;
-  const charsPerLine = Math.max(10, Math.floor(mm / (fontSize * 0.55)));
-  const words = caption.trim().split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    if (word.length > charsPerLine) {
-      if (line) {
-        lines.push(line);
-        line = "";
-      }
-      for (let i = 0; i < word.length; i += charsPerLine) {
-        lines.push(word.slice(i, i + charsPerLine));
-      }
-      continue;
-    }
-    if ((line ? line.length + 1 : 0) + word.length > charsPerLine) {
-      lines.push(line);
-      line = word;
-    } else line += `${line ? " " : ""}${word}`;
-  }
-  if (line) lines.push(line);
+  const lines = captionLines(caption, mm, fontSize);
   const captionHeight = showCaption ? Math.max(8, lines.length * lineHeight + fontSize * 1.5) : 0;
   const height = mm + captionHeight;
   const text = showCaption
@@ -1275,4 +1289,65 @@ function labelSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${mm}mm" height="${height}mm" viewBox="0 0 ${mm} ${height}"><rect width="${mm}" height="${height}" fill="white"/><svg x="0" y="0" width="${mm}" height="${mm}" viewBox="0 0 ${side} ${side}" preserveAspectRatio="none"><rect width="${side}" height="${side}" fill="white"/><path d="${path}" fill="${
     ink[preset - 1] ?? ink[0]
   }" shape-rendering="crispEdges"/></svg>${text}</svg>`;
+}
+function allLabelsSvg(
+  title: string,
+  entries: ExportEntry[],
+  settings: AlbumSnapshot["settings"],
+) {
+  const landscape = settings.orientation === "landscape";
+  const pageWidth = landscape ? 297 : 210, pageHeight = landscape ? 210 : 297;
+  const margin = 10, gap = 4, size = settings.qrSizeMm, top = 20;
+  const contentWidth = pageWidth - margin * 2;
+  const columns = Math.max(1, Math.floor((contentWidth + gap) / (size + gap)));
+  const rows = Array.from({ length: Math.ceil(entries.length / columns) }, (_, index) => {
+    const items = entries.slice(index * columns, (index + 1) * columns);
+    const height = Math.max(...items.map((entry) => {
+      const fontSize = Math.min(2.5, Math.max(1.2, size * 0.05));
+      const lines = settings.printCaptions ? captionLines(entry.caption, size, fontSize).length : 0;
+      return size +
+        (settings.printCaptions ? Math.max(8, lines * fontSize * 1.2 + fontSize * 1.5) : 0);
+    }));
+    return { items, height };
+  });
+  const pages: { rows: typeof rows }[] = [{ rows: [] }];
+  let used = top;
+  for (const row of rows) {
+    if (pages.at(-1)!.rows.length && used + row.height > pageHeight - margin) {
+      pages.push({ rows: [] });
+      used = top;
+    }
+    pages.at(-1)!.rows.push(row);
+    used += row.height + gap;
+  }
+  const pageGap = 10, documentHeight = pages.length * pageHeight + (pages.length - 1) * pageGap;
+  const safeTitle = title.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]!),
+  );
+  const pageMarkup = pages.map((page, pageIndex) => {
+    const pageOffset = pageIndex * (pageHeight + pageGap);
+    let y = top;
+    const rowMarkup = page.rows.map((row) => {
+      const rowWidth = row.items.length * size + (row.items.length - 1) * gap;
+      let x = margin + (contentWidth - rowWidth) / 2;
+      const labels = row.items.map((entry) => {
+        const label = labelSvg(
+          entry.destination,
+          entry.caption,
+          size,
+          settings.preset,
+          settings.printCaptions,
+        );
+        const mark = `<g transform="translate(${x} ${y})">${label}</g>`;
+        x += size + gap;
+        return mark;
+      }).join("");
+      const markup = labels;
+      y += row.height + gap;
+      return markup;
+    }).join("");
+    return `<g transform="translate(0 ${pageOffset})"><rect width="${pageWidth}" height="${pageHeight}" fill="white"/><text x="${margin}" y="14" font-family="sans-serif" font-size="5" fill="#222">${safeTitle}</text>${rowMarkup}</g>`;
+  }).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${pageWidth}mm" height="${documentHeight}mm" viewBox="0 0 ${pageWidth} ${documentHeight}"><title>${safeTitle} QR labels</title>${pageMarkup}</svg>`;
 }
