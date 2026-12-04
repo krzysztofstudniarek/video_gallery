@@ -435,11 +435,28 @@ a {
   gap: 7px;
   margin: 5px 14px 5px 0;
 }
+.form-panel label.radio {
+  display: flex;
+  align-items: center;
+  grid-template-columns: none;
+  gap: 8px;
+  margin: 8px 0;
+  font-weight: 600;
+}
 .radio input {
   accent-color: var(--accent);
 }
+.form-panel label.radio input {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
 .paper-preview {
   container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
   background: #fff;
   color: #252536;
   border: 1px solid var(--border);
@@ -447,6 +464,7 @@ a {
   aspect-ratio: 210/297;
   padding: 24px;
   max-width: 550px;
+  justify-self: center;
   margin: auto;
 }
 .paper-preview.landscape {
@@ -571,15 +589,36 @@ a {
   color: var(--text);
   font-size: 24px;
 }
+.picker-list {
+  max-height: min(45vh,440px);
+  overflow: auto;
+}
 .picker-row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 20px minmax(0,1fr);
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  margin: 0 !important;
   padding: 12px 0;
   border-top: 1px solid var(--border);
+  cursor: pointer;
+  font-weight: 400 !important;
 }
-.picker-row p {
+.picker-row input[type="checkbox"] {
+  width: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.picker-video {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.picker-video strong {
+  display: block;
+}
+.picker-video p {
   margin: 2px 0;
   color: var(--muted);
   font-size: 13px;
