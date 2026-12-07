@@ -861,10 +861,11 @@ a {
     margin: 0;
     padding: 0;
   }
-  .print-label img {
+  .print-label-art svg {
     display: block;
-    max-width: 100%;
+    width: var(--qr-size,25mm);
     height: auto;
+    max-width: 100%;
   }
   .print-sheet.landscape .print-label-grid {
     grid-template-columns: repeat(auto-fill,minmax(var(--qr-size,25mm),1fr));
@@ -886,7 +887,7 @@ a {
   .print-label {
     max-width: 100%;
   }
-  .print-label img {
+  .print-label-art svg {
     max-width: 100%;
   }
 }
